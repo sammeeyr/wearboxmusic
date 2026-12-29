@@ -1,0 +1,6 @@
+{
+  "name": "MusicBox Productions",
+  "description": "Full-service audio, video, lighting, live event production, custom AV installations, and technical consulting based in Irvington, NJ.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

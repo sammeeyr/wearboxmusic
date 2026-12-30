@@ -1,11 +1,21 @@
-import { ArrowUpRight, ChevronLeft, ChevronRight, Play, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import {
+  ArrowUpRight,
+  ChevronLeft,
+  ChevronRight,
+  Play,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CLIENT_LOGOS,
   GALLERY_ITEMS,
   GalleryMediaItem,
   Language,
 } from '../data/content';
+import { parseHeroVideoSource } from '../lib/heroMedia';
 import {
   DEFAULT_SITE_CONFIG,
   SiteClientItem,
@@ -80,6 +90,10 @@ export function RealMediaGallery({
   const [filter, setFilter] = useState<string>('All');
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
   const [activeReel, setActiveReel] = useState<SiteReelItem | null>(null);
+  const [isMuted, setIsMuted] = useState<boolean>(false);
+  const [videoError, setVideoError] = useState<string>('');
+  const [isLoadingVideo, setIsLoadingVideo] = useState<boolean>(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const gallerySource: GalleryMediaItem[] =
     galleryOverride && galleryOverride.length > 0
@@ -103,7 +117,9 @@ export function RealMediaGallery({
 
   const filteredItems: GalleryMediaItem[] = gallerySource.filter((item) => {
     if (filter === 'All') return true;
-    if (filter === 'Live Production') return item.category === 'Live Production' || item.category === 'Production Support';
+    if (filter === 'Live Production') {
+      return item.category === 'Live Production' || item.category === 'Production Support';
+    }
     if (filter === 'Installations') return item.category === 'Installations';
     return (
       item.category === 'Pro Audio Gear' ||
@@ -113,8 +129,17 @@ export function RealMediaGallery({
     );
   });
 
+  const parsedReelVideo = useMemo(
+    () => (activeReel ? parseHeroVideoSource(activeReel.videoUrl) : null),
+    [activeReel],
+  );
+
+  // Lock page scroll and wire keyboard navigation when either modal is open
   useEffect(() => {
     if (activeIdx === null && !activeReel) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setActiveIdx(null);
@@ -130,8 +155,61 @@ export function RealMediaGallery({
       }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [activeIdx, activeReel, filteredItems.length]);
+
+  // Reliably start playback when a direct MP4/WebM reel opens; fall back to muted if browser blocks autoplay
+  useEffect(() => {
+    if (!activeReel || parsedReelVideo?.kind !== 'video') return;
+    setVideoError('');
+    setIsMuted(false);
+    setIsLoadingVideo(true);
+
+    const el = videoRef.current;
+    if (!el) return;
+
+    let cancelled = false;
+    el.muted = false;
+    el.currentTime = 0;
+
+    const tryPlay = async () => {
+      try {
+        await el.play();
+        if (!cancelled) setIsLoadingVideo(false);
+      } catch {
+        // Retry muted so embedded iframes / strict autoplay browsers always start playing
+        try {
+          el.muted = true;
+          if (!cancelled) setIsMuted(true);
+          await el.play();
+          if (!cancelled) setIsLoadingVideo(false);
+        } catch {
+          if (!cancelled) setIsLoadingVideo(false);
+        }
+      }
+    };
+
+    void tryPlay();
+
+    return () => {
+      cancelled = true;
+      el.pause();
+    };
+  }, [activeReel, parsedReelVideo]);
+
+  const toggleMute = () => {
+    const el = videoRef.current;
+    if (!el) return;
+    const next = !el.muted;
+    el.muted = next;
+    setIsMuted(next);
+    if (!next && el.paused) {
+      void el.play().catch(() => {});
+    }
+  };
 
   const activeItem = activeIdx !== null ? filteredItems[activeIdx] : null;
 
@@ -160,6 +238,7 @@ export function RealMediaGallery({
                   src={client.src}
                   alt={client.name}
                   loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   className="max-h-full max-w-full object-contain"
                 />
@@ -187,7 +266,10 @@ export function RealMediaGallery({
                 <button
                   key={reel.id}
                   type="button"
-                  onClick={() => setActiveReel(reel)}
+                  onClick={() => {
+                    setVideoError('');
+                    setActiveReel(reel);
+                  }}
                   className="card-hover-lift group text-left rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#131317] hover:border-amber-500/70 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                 >
                   <div className="relative aspect-[9/16] bg-neutral-950 overflow-hidden">
@@ -195,6 +277,7 @@ export function RealMediaGallery({
                       src={reel.posterUrl}
                       alt={reel.alt}
                       loading="lazy"
+                      decoding="async"
                       className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                     />
                     <div
@@ -278,6 +361,7 @@ export function RealMediaGallery({
                     src={item.src}
                     alt={item.alt}
                     loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     className={`h-full w-full transition-transform duration-300 group-hover:scale-[1.03] ${
                       item.objectFit === 'contain' ? 'object-contain' : 'object-cover'
@@ -298,114 +382,195 @@ export function RealMediaGallery({
         </div>
       </div>
 
-      {/* Full-Resolution Lightbox Modal */}
-      {activeItem && activeIdx !== null && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-[2px] modal-backdrop-in p-4 sm:p-8"
-          role="dialog"
-          aria-modal="true"
-          aria-label={activeItem.title}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setActiveIdx(null);
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => setActiveIdx(null)}
-            aria-label={labels.close}
-            className="absolute top-4 right-4 h-10 w-10 rounded-md bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
+      {/* Full-Resolution Lightbox Modal (portaled to body so parent transforms never trap fixed positioning) */}
+      {activeItem &&
+        activeIdx !== null &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-[2px] modal-backdrop-in p-4 sm:p-8"
+            role="dialog"
+            aria-modal="true"
+            aria-label={activeItem.title}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setActiveIdx(null);
+            }}
           >
-            <X className="h-5 w-5" />
-          </button>
+            <button
+              type="button"
+              onClick={() => setActiveIdx(null)}
+              aria-label={labels.close}
+              className="absolute top-4 right-4 z-20 h-10 w-10 rounded-md bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <X className="h-5 w-5" />
+            </button>
 
-          {filteredItems.length > 1 && (
-            <>
-              <button
-                type="button"
-                onClick={() =>
-                  setActiveIdx((activeIdx - 1 + filteredItems.length) % filteredItems.length)
-                }
-                aria-label="Previous photo"
-                className="absolute left-3 sm:left-6 h-11 w-11 rounded-md bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <ChevronLeft className="h-6 w-6" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveIdx((activeIdx + 1) % filteredItems.length)}
-                aria-label="Next photo"
-                className="absolute right-3 sm:right-6 h-11 w-11 rounded-md bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <ChevronRight className="h-6 w-6" />
-              </button>
-            </>
-          )}
-
-          <div className="modal-panel-in max-w-5xl w-full flex flex-col items-center">
-            <img
-              src={activeItem.src}
-              alt={activeItem.alt}
-              referrerPolicy="no-referrer"
-              className="max-h-[78vh] max-w-full object-contain rounded-lg bg-white/5"
-            />
-            <div className="mt-4 text-center">
-              <p className="text-xs text-amber-400">{activeItem.category}</p>
-              <h3 className="mt-1 font-display text-lg font-semibold text-white">
-                {activeItem.title}
-              </h3>
-            </div>
-          </div>
-        </div>
-      )}
-      {/* Full-Screen Reel Video Modal */}
-      {activeReel && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/92 backdrop-blur-[2px] modal-backdrop-in p-4 sm:p-8"
-          role="dialog"
-          aria-modal="true"
-          aria-label={activeReel.title}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setActiveReel(null);
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => setActiveReel(null)}
-            aria-label="Close video player"
-            className="absolute top-4 right-4 h-10 w-10 rounded-md bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
-          >
-            <X className="h-5 w-5" />
-          </button>
-
-          <div className="modal-panel-in w-full max-w-md flex flex-col items-center">
-            <div className="w-full aspect-[9/16] max-h-[75vh] rounded-xl overflow-hidden bg-black border border-white/15">
-              <video
-                src={activeReel.videoUrl}
-                poster={activeReel.posterUrl}
-                controls
-                autoPlay
-                playsInline
-                className="h-full w-full object-contain"
-              />
-            </div>
-            <div className="mt-4 w-full text-center text-white">
-              <h3 className="font-display text-lg font-semibold">{activeReel.title}</h3>
-              <p className="mt-1 text-xs text-neutral-300">{activeReel.caption}</p>
-              {activeReel.ctaUrl && activeReel.ctaLabel && (
-                <a
-                  href={activeReel.ctaUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-amber-400 hover:text-amber-300"
+            {filteredItems.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveIdx((activeIdx - 1 + filteredItems.length) % filteredItems.length)
+                  }
+                  aria-label="Previous photo"
+                  className="absolute left-3 sm:left-6 z-20 h-11 w-11 rounded-md bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
                 >
-                  <span>{activeReel.ctaLabel}</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" />
-                </a>
-              )}
+                  <ChevronLeft className="h-6 w-6" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveIdx((activeIdx + 1) % filteredItems.length)}
+                  aria-label="Next photo"
+                  className="absolute right-3 sm:right-6 z-20 h-11 w-11 rounded-md bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <ChevronRight className="h-6 w-6" />
+                </button>
+              </>
+            )}
+
+            <div className="modal-panel-in max-w-5xl w-full flex flex-col items-center">
+              <img
+                src={activeItem.src}
+                alt={activeItem.alt}
+                referrerPolicy="no-referrer"
+                className="max-h-[78vh] max-w-full object-contain rounded-lg bg-white/5"
+              />
+              <div className="mt-4 text-center">
+                <p className="text-xs text-amber-400">{activeItem.category}</p>
+                <h3 className="mt-1 font-display text-lg font-semibold text-white">
+                  {activeItem.title}
+                </h3>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
+
+      {/* Full-Screen Reel Video Modal (portaled to body with reliable autoplay + unmute fallback) */}
+      {activeReel &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-[2px] modal-backdrop-in p-4 sm:p-8"
+            role="dialog"
+            aria-modal="true"
+            aria-label={activeReel.title}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setActiveReel(null);
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setActiveReel(null)}
+              aria-label="Close video player"
+              className="absolute top-4 right-4 z-20 h-10 w-10 rounded-md bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <X className="h-5 w-5" />
+            </button>
+
+            <div className="modal-panel-in w-full max-w-sm sm:max-w-md flex flex-col items-center">
+              <div className="relative w-full aspect-[9/16] max-h-[72vh] rounded-xl overflow-hidden bg-black border border-white/15 shadow-2xl">
+                {parsedReelVideo?.kind === 'iframe' ? (
+                  <iframe
+                    key={parsedReelVideo.src}
+                    src={parsedReelVideo.src}
+                    title={activeReel.title}
+                    allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                    referrerPolicy="strict-origin-when-cross-origin"
+                    className="h-full w-full border-0"
+                  />
+                ) : parsedReelVideo?.kind === 'video' ? (
+                  <>
+                    <video
+                      key={parsedReelVideo.src}
+                      ref={videoRef}
+                      src={parsedReelVideo.src}
+                      poster={activeReel.posterUrl}
+                      controls
+                      autoPlay
+                      loop
+                      muted={isMuted}
+                      playsInline
+                      preload="auto"
+                      onCanPlay={() => setIsLoadingVideo(false)}
+                      onPlaying={() => setIsLoadingVideo(false)}
+                      onError={() => {
+                        setIsLoadingVideo(false);
+                        setVideoError('Unable to play this video file. Check the video link or open it directly below.');
+                      }}
+                      className="h-full w-full object-contain bg-black"
+                    />
+                    {isMuted && !videoError && (
+                      <button
+                        type="button"
+                        onClick={toggleMute}
+                        className="absolute top-3 left-3 z-10 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-black/75 hover:bg-black/90 border border-white/20 text-xs font-medium text-white transition-colors cursor-pointer"
+                      >
+                        <VolumeX className="h-3.5 w-3.5 text-amber-400" />
+                        <span>Tap to unmute</span>
+                      </button>
+                    )}
+                    {!isMuted && !videoError && !isLoadingVideo && (
+                      <button
+                        type="button"
+                        onClick={toggleMute}
+                        aria-label="Mute video"
+                        className="absolute top-3 left-3 z-10 h-8 w-8 rounded-md bg-black/60 hover:bg-black/85 border border-white/15 text-white flex items-center justify-center transition-colors cursor-pointer"
+                      >
+                        <Volume2 className="h-4 w-4" />
+                      </button>
+                    )}
+                    {isLoadingVideo && !videoError && (
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-0 flex items-center justify-center bg-black/35 pointer-events-none"
+                      >
+                        <span className="h-8 w-8 rounded-full border-2 border-white/30 border-t-amber-400 animate-spin" />
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="h-full w-full flex flex-col items-center justify-center p-6 text-center text-white">
+                    <p className="text-sm font-medium">Invalid video source</p>
+                    <p className="mt-1.5 text-xs text-neutral-400">
+                      Update this reel URL in Admin &rarr; Events &amp; Reels.
+                    </p>
+                  </div>
+                )}
+
+                {videoError && (
+                  <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/85 p-6 text-center text-white">
+                    <p className="text-sm font-medium">{videoError}</p>
+                    <a
+                      href={activeReel.videoUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-amber-500 text-neutral-950 text-xs font-semibold"
+                    >
+                      <span>Open video file</span>
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </a>
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-4 w-full text-center text-white">
+                <h3 className="font-display text-lg font-semibold">{activeReel.title}</h3>
+                <p className="mt-1 text-xs text-neutral-300">{activeReel.caption}</p>
+                {activeReel.ctaUrl && activeReel.ctaLabel && (
+                  <a
+                    href={activeReel.ctaUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-amber-400 hover:text-amber-300"
+                  >
+                    <span>{activeReel.ctaLabel}</span>
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </a>
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </section>
   );
 }

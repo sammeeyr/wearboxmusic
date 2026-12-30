@@ -1,3 +1,4 @@
+import { CookieConsentPreferences } from './consent';
 import { SiteTrackingConfig, SiteTrackingEvents } from './siteConfig';
 
 declare global {
@@ -46,6 +47,7 @@ export function validatePixelId(
 }
 
 let activeConfig: SiteTrackingConfig | null = null;
+let activeConsent: CookieConsentPreferences | null = null;
 const loadedScripts = new Set<string>();
 
 function loadExternalScript(id: string, src: string): void {
@@ -86,35 +88,48 @@ function isDoNotTrackEnabled(): boolean {
   return dnt === '1' || dnt === 'yes';
 }
 
-export function installTrackingPixels(config?: SiteTrackingConfig): void {
+export function installTrackingPixels(
+  config?: SiteTrackingConfig,
+  consent?: CookieConsentPreferences | null,
+): void {
   if (typeof window === 'undefined' || !config) return;
 
-  // Always apply domain verification meta tags even when marketing pixels are paused
+  // Always apply domain verification meta tags (non-tracking static ownership verification)
   setVerificationMeta('google-site-verification', config.googleSiteVerification);
   setVerificationMeta('facebook-domain-verification', config.metaDomainVerification);
 
   if (window.location.hash === '#admin') {
     activeConfig = null;
+    activeConsent = null;
     return;
   }
 
-  if (!config.enabled) {
+  if (!config.enabled || !consent) {
     activeConfig = null;
+    activeConsent = null;
+    return;
+  }
+
+  if (!consent.analytics && !consent.marketing) {
+    activeConfig = null;
+    activeConsent = consent;
     return;
   }
 
   if (config.respectDoNotTrack && isDoNotTrackEnabled()) {
     activeConfig = null;
+    activeConsent = null;
     return;
   }
 
   activeConfig = config;
+  activeConsent = consent;
 
-  // 1. Google Analytics 4 & Google Ads (gtag.js)
+  // 1. Google Analytics 4 (requires Analytics consent) & Google Ads (requires Marketing consent)
   const ga4 = config.ga4Id.trim();
   const gAds = config.googleAdsId.trim();
-  const validGa4 = PIXEL_PATTERNS.ga4.test(ga4);
-  const validGAds = PIXEL_PATTERNS.googleAds.test(gAds);
+  const validGa4 = consent.analytics && PIXEL_PATTERNS.ga4.test(ga4);
+  const validGAds = consent.marketing && PIXEL_PATTERNS.googleAds.test(gAds);
 
   if (validGa4 || validGAds) {
     const primaryId = validGa4 ? ga4 : gAds;
@@ -130,16 +145,19 @@ export function installTrackingPixels(config?: SiteTrackingConfig): void {
       `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(primaryId)}`,
     );
     if (validGa4) {
-      window.gtag('config', ga4, { send_page_view: config.events.pageView });
+      window.gtag('config', ga4, {
+        send_page_view: config.events.pageView,
+        anonymize_ip: true,
+      });
     }
     if (validGAds) {
       window.gtag('config', gAds);
     }
   }
 
-  // 2. Google Tag Manager
+  // 2. Google Tag Manager (requires Analytics consent)
   const gtm = config.gtmId.trim();
-  if (PIXEL_PATTERNS.gtm.test(gtm) && !document.getElementById(`mbp-gtm-${gtm}`)) {
+  if (consent.analytics && PIXEL_PATTERNS.gtm.test(gtm) && !document.getElementById(`mbp-gtm-${gtm}`)) {
     window.dataLayer = window.dataLayer || [];
     window.dataLayer.push({ 'gtm.start': Date.now(), event: 'gtm.js' });
     loadExternalScript(
@@ -148,9 +166,9 @@ export function installTrackingPixels(config?: SiteTrackingConfig): void {
     );
   }
 
-  // 3. Meta (Facebook) Pixel
+  // 3. Meta (Facebook) Pixel (requires Marketing consent)
   const metaId = config.metaPixelId.trim();
-  if (PIXEL_PATTERNS.meta.test(metaId)) {
+  if (consent.marketing && PIXEL_PATTERNS.meta.test(metaId)) {
     if (!window.fbq) {
       const fbqFn = function (...args: unknown[]) {
         if (fbqFn.callMethod) {
@@ -176,9 +194,9 @@ export function installTrackingPixels(config?: SiteTrackingConfig): void {
     }
   }
 
-  // 4. TikTok Pixel
+  // 4. TikTok Pixel (requires Marketing consent)
   const tiktokId = config.tiktokPixelId.trim();
-  if (PIXEL_PATTERNS.tiktok.test(tiktokId)) {
+  if (consent.marketing && PIXEL_PATTERNS.tiktok.test(tiktokId)) {
     if (!window.ttq) {
       window.ttq = { queue: [] };
     }
@@ -192,9 +210,9 @@ export function installTrackingPixels(config?: SiteTrackingConfig): void {
     }
   }
 
-  // 5. LinkedIn Insight Tag
+  // 5. LinkedIn Insight Tag (requires Marketing consent)
   const liId = config.linkedinPartnerId.trim();
-  if (PIXEL_PATTERNS.linkedin.test(liId)) {
+  if (consent.marketing && PIXEL_PATTERNS.linkedin.test(liId)) {
     window._linkedin_data_partner_ids = window._linkedin_data_partner_ids || [];
     if (!window._linkedin_data_partner_ids.includes(liId)) {
       window._linkedin_data_partner_ids.push(liId);
@@ -218,7 +236,8 @@ export function trackConversionEvent(
   params?: Record<string, string | number>,
 ): void {
   const cfg = activeConfig;
-  if (!cfg || !cfg.enabled || !cfg.events[eventKey]) return;
+  const consent = activeConsent;
+  if (!cfg || !cfg.enabled || !cfg.events[eventKey] || !consent) return;
 
   if (cfg.debugMode) {
     console.info('[MBP Tracking]', eventKey, params ?? {});
@@ -239,25 +258,27 @@ export function trackConversionEvent(
   const mapped = eventMap[eventKey];
 
   try {
-    if (window.gtag) {
+    if (consent.analytics && window.gtag) {
       window.gtag('event', mapped.ga, params ?? {});
-      if (
-        eventKey === 'lead' &&
-        PIXEL_PATTERNS.googleAds.test(cfg.googleAdsId.trim()) &&
-        PIXEL_PATTERNS.googleAdsLabel.test(cfg.googleAdsLeadLabel.trim())
-      ) {
-        window.gtag('event', 'conversion', {
-          send_to: `${cfg.googleAdsId.trim()}/${cfg.googleAdsLeadLabel.trim()}`,
-        });
-      }
     }
-    if (window.dataLayer) {
+    if (
+      consent.marketing &&
+      window.gtag &&
+      eventKey === 'lead' &&
+      PIXEL_PATTERNS.googleAds.test(cfg.googleAdsId.trim()) &&
+      PIXEL_PATTERNS.googleAdsLabel.test(cfg.googleAdsLeadLabel.trim())
+    ) {
+      window.gtag('event', 'conversion', {
+        send_to: `${cfg.googleAdsId.trim()}/${cfg.googleAdsLeadLabel.trim()}`,
+      });
+    }
+    if (consent.analytics && window.dataLayer) {
       window.dataLayer.push({ event: `mbp_${eventKey}`, ...(params ?? {}) });
     }
-    if (window.fbq) {
+    if (consent.marketing && window.fbq) {
       window.fbq('track', mapped.meta, params ?? {});
     }
-    if (window.ttq?.track) {
+    if (consent.marketing && window.ttq?.track) {
       window.ttq.track(mapped.tiktok, params ?? {});
     }
   } catch (err) {

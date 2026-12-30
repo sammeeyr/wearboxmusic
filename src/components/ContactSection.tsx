@@ -4,6 +4,7 @@ import { buildWhatsAppUrl, CONTACT_INFO, LocalizedContent } from '../data/conten
 import { trackWhatsAppClick } from '../lib/analytics';
 import { submitInquiry } from '../lib/siteConfig';
 import { trackConversionEvent } from '../lib/trackingPixels';
+import { LegalTab } from './LegalModal';
 
 interface ContactSectionProps {
   content: LocalizedContent['contactSection'];
@@ -15,9 +16,15 @@ interface ContactSectionProps {
     email: string;
     secondaryEmail: string;
   };
+  onOpenLegal?: (tab: LegalTab) => void;
 }
 
-export function ContactSection({ content, whatsappPreset, contactOverrides }: ContactSectionProps) {
+export function ContactSection({
+  content,
+  whatsappPreset,
+  contactOverrides,
+  onOpenLegal,
+}: ContactSectionProps) {
   const info = contactOverrides ?? {
     address: CONTACT_INFO.address,
     phoneDisplay: CONTACT_INFO.phoneDisplay,
@@ -29,6 +36,8 @@ export function ContactSection({ content, whatsappPreset, contactOverrides }: Co
   const [email, setEmail] = useState('');
   const [service, setService] = useState(content.serviceOptions[0]);
   const [message, setMessage] = useState('');
+  const [privacyAccepted, setPrivacyAccepted] = useState(false);
+  const [marketingOptIn, setMarketingOptIn] = useState(false);
   const [error, setError] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
@@ -45,10 +54,17 @@ export function ContactSection({ content, whatsappPreset, contactOverrides }: Co
       setError(content.validationError);
       return;
     }
+    if (!privacyAccepted) {
+      setError('Please confirm the Privacy Policy and age requirement (18+ or guardian permission) to submit.');
+      return;
+    }
     setError('');
     setSubmitting(true);
     try {
-      await submitInquiry({ name, email, service, message });
+      const fullMessage = marketingOptIn
+        ? `${message.trim()}\n\n[Email updates opt-in: Yes]`
+        : message.trim();
+      await submitInquiry({ name, email, service, message: fullMessage });
     } catch (err) {
       console.warn('Could not store inquiry in Firestore:', err);
     } finally {
@@ -62,6 +78,8 @@ export function ContactSection({ content, whatsappPreset, contactOverrides }: Co
     setName('');
     setEmail('');
     setMessage('');
+    setPrivacyAccepted(false);
+    setMarketingOptIn(false);
     setError('');
     setSubmitted(false);
   };
@@ -238,6 +256,40 @@ export function ContactSection({ content, whatsappPreset, contactOverrides }: Co
                       className="mt-1.5 w-full rounded-md border border-neutral-300 dark:border-neutral-700 bg-transparent px-3.5 py-2.5 text-sm text-neutral-900 dark:text-white placeholder:text-neutral-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 resize-y"
                     />
                   </label>
+
+                  <div className="space-y-2.5 pt-1 text-xs text-neutral-700 dark:text-neutral-300">
+                    <label className="flex items-start gap-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={privacyAccepted}
+                        onChange={(e) => setPrivacyAccepted(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 accent-amber-500 shrink-0 cursor-pointer"
+                      />
+                      <span>
+                        I agree to the{' '}
+                        <button
+                          type="button"
+                          onClick={() => onOpenLegal?.('privacy')}
+                          className="underline font-medium text-neutral-950 dark:text-white hover:text-amber-700 dark:hover:text-amber-400 cursor-pointer"
+                        >
+                          Privacy Policy
+                        </button>{' '}
+                        and confirm I am 18 or older (or have parent/guardian permission).
+                      </span>
+                    </label>
+
+                    <label className="flex items-start gap-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={marketingOptIn}
+                        onChange={(e) => setMarketingOptIn(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 accent-amber-500 shrink-0 cursor-pointer"
+                      />
+                      <span>
+                        Optional: Send me occasional updates about @SoundGuyTLE episodes and MusicBox events. You can unsubscribe anytime.
+                      </span>
+                    </label>
+                  </div>
 
                   {error && (
                     <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">

@@ -119,6 +119,8 @@ export function GearAndAbout({
                   <img
                     src={MEDIA_ASSETS.gear}
                     alt="Midas PRO9 digital live audio console from MusicBox Productions"
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     onError={() => setGearImgFailed(true)}
                     className="max-h-[420px] w-full object-contain"

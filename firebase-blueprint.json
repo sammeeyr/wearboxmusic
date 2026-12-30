@@ -5,7 +5,7 @@
       "description": "Published CMS content and SEO metadata for MusicBox Productions.",
       "type": "object",
       "properties": {
-        "hero": { "type": "object", "description": "Hero copy, CTAs, image, and alt text." },
+        "hero": { "type": "object", "description": "Hero copy, CTAs, image, alt text, and optional media studio settings (loop/image/video mode, loopImages, videoUrl, contrast, brightness, saturation, zoom, cropX, cropY, fit, motionLoop, motionSpeed, stageOverlay)." },
         "stats": { "type": "object", "description": "4-column fact strip items below hero." },
         "services": { "type": "array", "description": "Service pillars with deposit pricing and image alt text." },
         "store": { "type": "object", "description": "Featured store product details, variants, and topics." },

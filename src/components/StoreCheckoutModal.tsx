@@ -8,6 +8,7 @@ import {
 } from '../data/content';
 import { submitOrder } from '../lib/siteConfig';
 import { trackConversionEvent } from '../lib/trackingPixels';
+import { LegalTab } from './LegalModal';
 
 export interface CartItem {
   variantId: string;
@@ -27,6 +28,7 @@ interface StoreCheckoutModalProps {
   onUpdateQty: (variantId: string, delta: number) => void;
   onRemoveItem: (variantId: string) => void;
   onClearCart: () => void;
+  onOpenLegal?: (tab: LegalTab) => void;
   onClose: () => void;
 }
 
@@ -38,6 +40,7 @@ export function StoreCheckoutModal({
   onUpdateQty,
   onRemoveItem,
   onClearCart,
+  onOpenLegal,
   onClose,
 }: StoreCheckoutModalProps) {
   const [method, setMethod] = useState<PaymentMethodId>('card');
@@ -46,9 +49,7 @@ export function StoreCheckoutModal({
   const [address, setAddress] = useState('');
   const [city, setCity] = useState('');
   const [country, setCountry] = useState('United States');
-  const [cardNumber, setCardNumber] = useState('');
-  const [cardExpiry, setCardExpiry] = useState('');
-  const [cardCvc, setCardCvc] = useState('');
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [error, setError] = useState('');
   const [processing, setProcessing] = useState(false);
   const [receipt, setReceipt] = useState<{
@@ -61,6 +62,7 @@ export function StoreCheckoutModal({
   useEffect(() => {
     if (!open) return;
     setError('');
+    setTermsAccepted(false);
     setProcessing(false);
     setReceipt(null);
   }, [open]);
@@ -98,6 +100,10 @@ export function StoreCheckoutModal({
     const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
     if (!fullName.trim() || !validEmail || !address.trim()) {
       setError('Please enter your full name, valid email address, and shipping address.');
+      return;
+    }
+    if (!termsAccepted) {
+      setError('Please agree to the Terms of Service, Refund Policy, and confirm you are 18+ (or have guardian permission).');
       return;
     }
     setError('');
@@ -318,8 +324,8 @@ export function StoreCheckoutModal({
                     {formatCurrency(totalUsd, currency)}
                   </dd>
                 </div>
-                <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                  Free shipping on orders over $100 USD.
+                <p className="text-xs text-neutral-600 dark:text-neutral-400">
+                  Free shipping on orders $100+ USD ($7.50 flat below $100). No hidden fees. Any applicable taxes are confirmed before a real charge; currency conversions are estimates billed in USD.
                 </p>
               </dl>
             </div>
@@ -414,29 +420,9 @@ export function StoreCheckoutModal({
                 </div>
 
                 {method === 'card' && (
-                  <div className="mt-3 grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-                    <input
-                      type="text"
-                      placeholder="4242 •••• •••• 4242"
-                      value={cardNumber}
-                      onChange={(e) => setCardNumber(e.target.value)}
-                      className="sm:col-span-2 rounded-md border border-neutral-300 dark:border-neutral-700 bg-transparent px-3 py-2 text-xs font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
-                    />
-                    <input
-                      type="text"
-                      placeholder="MM/YY"
-                      value={cardExpiry}
-                      onChange={(e) => setCardExpiry(e.target.value)}
-                      className="rounded-md border border-neutral-300 dark:border-neutral-700 bg-transparent px-3 py-2 text-xs font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
-                    />
-                    <input
-                      type="text"
-                      placeholder="CVC"
-                      value={cardCvc}
-                      onChange={(e) => setCardCvc(e.target.value)}
-                      className="rounded-md border border-neutral-300 dark:border-neutral-700 bg-transparent px-3 py-2 text-xs font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
-                    />
-                  </div>
+                  <p className="mt-3 text-xs text-neutral-600 dark:text-neutral-400 rounded-md border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#191920] px-3 py-2.5">
+                    Demo mode — for your privacy and security, no card number, expiry, or CVC is collected or stored here.
+                  </p>
                 )}
                 {method === 'paypal' && (
                   <p className="mt-3 text-xs text-neutral-600 dark:text-neutral-400">
@@ -454,6 +440,34 @@ export function StoreCheckoutModal({
                   </p>
                 )}
               </div>
+
+              <label className="flex items-start gap-2.5 text-xs text-neutral-700 dark:text-neutral-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={termsAccepted}
+                  onChange={(e) => setTermsAccepted(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-amber-500 shrink-0 cursor-pointer"
+                />
+                <span>
+                  I agree to the{' '}
+                  <button
+                    type="button"
+                    onClick={() => onOpenLegal?.('terms')}
+                    className="underline font-medium text-neutral-950 dark:text-white cursor-pointer"
+                  >
+                    Terms of Service
+                  </button>{' '}
+                  and{' '}
+                  <button
+                    type="button"
+                    onClick={() => onOpenLegal?.('refund')}
+                    className="underline font-medium text-neutral-950 dark:text-white cursor-pointer"
+                  >
+                    Refund Policy
+                  </button>
+                  , and confirm I am 18+ (or have parent/guardian permission).
+                </span>
+              </label>
 
               {error && (
                 <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">

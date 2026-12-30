@@ -34,6 +34,8 @@ import {
 import { auth, BOOTSTRAPPED_ADMIN_EMAIL, googleProvider } from '../lib/firebase';
 import { AnalyticsKanbanBoard } from './AnalyticsKanbanBoard';
 import { EventsReelsAdminPage } from './EventsReelsAdminPage';
+import { HeroMediaEditor } from './HeroMediaEditor';
+import { MediaUploadField } from './MediaUploadField';
 import { PixelsSettingsPage } from './PixelsSettingsPage';
 import {
   BookingRecord,
@@ -233,8 +235,31 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
     }
   };
 
+  const estimatedDocKb = Math.round(new Blob([JSON.stringify(draft)]).size / 1024);
+
   const handlePublish = async () => {
     if (!user || !isAuthorizedAdmin) return;
+    if (draft.hero.media?.mode === 'video' && draft.hero.media.videoUrl.startsWith('blob:')) {
+      setSaveError(
+        'Cannot publish a local browser preview video. Paste a hosted MP4/WebM, YouTube, or Vimeo URL in Hero Media first.',
+      );
+      setTab('hero');
+      return;
+    }
+    const hasBlobReel = (draft.reels ?? []).some((r) => r.videoUrl.startsWith('blob:'));
+    if (hasBlobReel) {
+      setSaveError(
+        'One or more reels use a local browser video preview. Paste a hosted MP4/WebM, YouTube, or Vimeo URL in Events & Reels before publishing.',
+      );
+      setTab('events');
+      return;
+    }
+    if (estimatedDocKb > 940) {
+      setSaveError(
+        `Site content is ${estimatedDocKb} KB, above the 940 KB save limit. Replace one or two uploaded images with external URLs and try again.`,
+      );
+      return;
+    }
     setSaving(true);
     setSaveError('');
     setSaveNotice('');
@@ -461,6 +486,16 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
+            <span
+              title="Total published site content size (max 940 KB)"
+              className={`hidden md:inline-block font-mono text-xs tabular-nums ${
+                estimatedDocKb > 820
+                  ? 'text-red-600 dark:text-red-400'
+                  : 'text-neutral-400 dark:text-neutral-500'
+              }`}
+            >
+              {estimatedDocKb} KB
+            </span>
             {saveNotice && (
               <span className="hidden sm:inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400 page-fade-in">
                 <Check className="h-3.5 w-3.5" />
@@ -588,23 +623,12 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
                     />
                   </label>
                 </div>
-                <label className={labelCls}>
-                  Hero Image Path / URL
-                  <input
-                    className={`${inputCls} font-mono`}
-                    value={draft.hero.image}
-                    onChange={(e) => setDraft({ ...draft, hero: { ...draft.hero, image: e.target.value } })}
-                  />
-                </label>
-                <label className={labelCls}>
-                  Hero Image Alt Text (SEO)
-                  <input
-                    className={inputCls}
-                    value={draft.hero.imageAlt}
-                    onChange={(e) => setDraft({ ...draft, hero: { ...draft.hero, imageAlt: e.target.value } })}
-                  />
-                </label>
               </div>
+
+              <HeroMediaEditor
+                hero={draft.hero}
+                onChange={(nextHero) => setDraft({ ...draft, hero: nextHero })}
+              />
 
               <div className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#131317] p-6 space-y-4">
                 <h2 className="font-display text-lg font-semibold">Fact Strip (Below Hero)</h2>
@@ -765,19 +789,21 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
                       }}
                     />
                   </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <label className={labelCls}>
-                      Image Path / URL
-                      <input
-                        className={`${inputCls} font-mono`}
-                        value={srv.image}
-                        onChange={(e) => {
-                          const next = [...draft.services];
-                          next[idx] = { ...srv, image: e.target.value };
-                          setDraft({ ...draft, services: next });
-                        }}
-                      />
-                    </label>
+                  <div className="space-y-3">
+                    <MediaUploadField
+                      label="Service Image"
+                      value={srv.image}
+                      alt={srv.imageAlt}
+                      kind="image"
+                      aspectClass="aspect-[4/3]"
+                      maxWidth={960}
+                      targetMaxBytes={65_000}
+                      onChange={(nextUrl) => {
+                        const next = [...draft.services];
+                        next[idx] = { ...srv, image: nextUrl };
+                        setDraft({ ...draft, services: next });
+                      }}
+                    />
                     <label className={labelCls}>
                       Image Alt Text (SEO)
                       <input
@@ -868,15 +894,31 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
                     onChange={(e) => setDraft({ ...draft, store: { ...draft.store, quote: e.target.value } })}
                   />
                 </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <label className={labelCls}>
-                    Cover Image Path
-                    <input
-                      className={`${inputCls} font-mono`}
-                      value={draft.store.coverImage}
-                      onChange={(e) => setDraft({ ...draft, store: { ...draft.store, coverImage: e.target.value } })}
-                    />
-                  </label>
+                <div className="space-y-4">
+                  <MediaUploadField
+                    label="Product Cover Image"
+                    value={draft.store.coverImage}
+                    alt={draft.store.coverAlt}
+                    kind="image"
+                    aspectClass="aspect-[3/4]"
+                    maxWidth={720}
+                    targetMaxBytes={65_000}
+                    objectFit="contain"
+                    lightBg
+                    onChange={(nextUrl) => setDraft({ ...draft, store: { ...draft.store, coverImage: nextUrl } })}
+                  />
+                  <MediaUploadField
+                    label="Launch Flyer Image"
+                    value={draft.store.flyerImage}
+                    alt={draft.store.flyerAlt}
+                    kind="image"
+                    aspectClass="aspect-[4/5]"
+                    maxWidth={720}
+                    targetMaxBytes={65_000}
+                    objectFit="contain"
+                    lightBg
+                    onChange={(nextUrl) => setDraft({ ...draft, store: { ...draft.store, flyerImage: nextUrl } })}
+                  />
                   <label className={labelCls}>
                     Cover Alt Text (SEO)
                     <input
@@ -1011,39 +1053,43 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
                   />
                 </label>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <label className={labelCls}>
-                  Portrait Path / URL
-                  <input
-                    className={`${inputCls} font-mono`}
-                    value={draft.founder.portrait}
-                    onChange={(e) => setDraft({ ...draft, founder: { ...draft.founder, portrait: e.target.value } })}
-                  />
-                </label>
-                <label className={labelCls}>
-                  Portrait Alt Text (SEO)
-                  <input
-                    className={inputCls}
-                    value={draft.founder.portraitAlt}
-                    onChange={(e) => setDraft({ ...draft, founder: { ...draft.founder, portraitAlt: e.target.value } })}
-                  />
-                </label>
-                <label className={labelCls}>
-                  Instagram URL
-                  <input
-                    className={inputCls}
-                    value={draft.founder.instagramUrl}
-                    onChange={(e) => setDraft({ ...draft, founder: { ...draft.founder, instagramUrl: e.target.value } })}
-                  />
-                </label>
-                <label className={labelCls}>
-                  Website URL
-                  <input
-                    className={inputCls}
-                    value={draft.founder.websiteUrl}
-                    onChange={(e) => setDraft({ ...draft, founder: { ...draft.founder, websiteUrl: e.target.value } })}
-                  />
-                </label>
+              <div className="space-y-4">
+                <MediaUploadField
+                  label="Founder Portrait"
+                  value={draft.founder.portrait}
+                  alt={draft.founder.portraitAlt}
+                  kind="image"
+                  aspectClass="aspect-square"
+                  maxWidth={720}
+                  targetMaxBytes={60_000}
+                  onChange={(nextUrl) => setDraft({ ...draft, founder: { ...draft.founder, portrait: nextUrl } })}
+                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <label className={labelCls}>
+                    Portrait Alt Text (SEO)
+                    <input
+                      className={inputCls}
+                      value={draft.founder.portraitAlt}
+                      onChange={(e) => setDraft({ ...draft, founder: { ...draft.founder, portraitAlt: e.target.value } })}
+                    />
+                  </label>
+                  <label className={labelCls}>
+                    Instagram URL
+                    <input
+                      className={inputCls}
+                      value={draft.founder.instagramUrl}
+                      onChange={(e) => setDraft({ ...draft, founder: { ...draft.founder, instagramUrl: e.target.value } })}
+                    />
+                  </label>
+                  <label className={`${labelCls} sm:col-span-2`}>
+                    Website URL
+                    <input
+                      className={inputCls}
+                      value={draft.founder.websiteUrl}
+                      onChange={(e) => setDraft({ ...draft, founder: { ...draft.founder, websiteUrl: e.target.value } })}
+                    />
+                  </label>
+                </div>
               </div>
             </div>
           )}
@@ -1110,15 +1156,19 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
                     onChange={(e) => setDraft({ ...draft, series: { ...draft.series, episode2Title: e.target.value } })}
                   />
                 </label>
-                <label className={labelCls}>
-                  Thumbnail Path / URL
-                  <input
-                    className={`${inputCls} font-mono`}
+                <div className="sm:col-span-2">
+                  <MediaUploadField
+                    label="Series Thumbnail / Poster"
                     value={draft.series.thumbnail}
-                    onChange={(e) => setDraft({ ...draft, series: { ...draft.series, thumbnail: e.target.value } })}
+                    alt={draft.series.thumbnailAlt}
+                    kind="image"
+                    aspectClass="aspect-[16/9]"
+                    maxWidth={960}
+                    targetMaxBytes={65_000}
+                    onChange={(nextUrl) => setDraft({ ...draft, series: { ...draft.series, thumbnail: nextUrl } })}
                   />
-                </label>
-                <label className={labelCls}>
+                </div>
+                <label className={`${labelCls} sm:col-span-2`}>
                   Thumbnail Alt Text (SEO)
                   <input
                     className={inputCls}
@@ -1161,13 +1211,41 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
 
                 <div className="divide-y divide-neutral-200 dark:divide-neutral-800">
                   {draft.gallery.map((item, idx) => (
-                    <div key={`${item.src}-${idx}`} className="py-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
-                      <img
-                        src={item.src}
-                        alt={item.alt}
-                        className="sm:col-span-2 h-16 w-full rounded object-cover bg-neutral-900"
-                      />
-                      <div className="sm:col-span-9 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div key={`${item.src}-${idx}`} className="py-5 space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex-1 min-w-0">
+                          <MediaUploadField
+                            label={`Photo ${idx + 1}`}
+                            value={item.src}
+                            alt={item.alt}
+                            kind="image"
+                            aspectClass="aspect-[4/3]"
+                            maxWidth={960}
+                            targetMaxBytes={60_000}
+                            objectFit={item.objectFit}
+                            lightBg={item.lightBg}
+                            onChange={(nextUrl) => {
+                              const next = [...draft.gallery];
+                              next[idx] = { ...item, src: nextUrl };
+                              setDraft({ ...draft, gallery: next });
+                            }}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraft({
+                              ...draft,
+                              gallery: draft.gallery.filter((_, i) => i !== idx),
+                            })
+                          }
+                          aria-label="Delete photo"
+                          className="mt-6 text-neutral-400 hover:text-red-500 cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <input
                           className={inputCls}
                           placeholder="Title"
@@ -1189,16 +1267,6 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
                           }}
                         />
                         <input
-                          className={`${inputCls} font-mono sm:col-span-2`}
-                          placeholder="Image URL"
-                          value={item.src}
-                          onChange={(e) => {
-                            const next = [...draft.gallery];
-                            next[idx] = { ...item, src: e.target.value };
-                            setDraft({ ...draft, gallery: next });
-                          }}
-                        />
-                        <input
                           className={`${inputCls} sm:col-span-2`}
                           placeholder="Descriptive Alt Text (SEO)"
                           value={item.alt}
@@ -1209,19 +1277,75 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
                           }}
                         />
                       </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDraft({
-                            ...draft,
-                            gallery: draft.gallery.filter((_, i) => i !== idx),
-                          })
-                        }
-                        aria-label="Delete photo"
-                        className="sm:col-span-1 mt-2 text-neutral-400 hover:text-red-500 cursor-pointer flex justify-end"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#131317] p-6 space-y-4">
+                <div className="flex items-center justify-between gap-4">
+                  <h2 className="font-display text-lg font-semibold">Client Logos</h2>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraft({
+                        ...draft,
+                        clients: [
+                          ...draft.clients,
+                          { name: 'New Client', src: '/assets/musicbox/client_1.jpg' },
+                        ],
+                      })
+                    }
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md border border-neutral-300 dark:border-neutral-700 text-xs font-medium hover:border-amber-500 cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Add Logo</span>
+                  </button>
+                </div>
+
+                <div className="divide-y divide-neutral-200 dark:divide-neutral-800">
+                  {draft.clients.map((client, idx) => (
+                    <div key={`${client.name}-${idx}`} className="py-4 space-y-2.5">
+                      <div className="flex items-center justify-between gap-3">
+                        <input
+                          className={inputCls}
+                          placeholder="Client name"
+                          value={client.name}
+                          onChange={(e) => {
+                            const next = [...draft.clients];
+                            next[idx] = { ...client, name: e.target.value };
+                            setDraft({ ...draft, clients: next });
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraft({
+                              ...draft,
+                              clients: draft.clients.filter((_, i) => i !== idx),
+                            })
+                          }
+                          aria-label="Delete client logo"
+                          className="mt-1 text-neutral-400 hover:text-red-500 cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                      <MediaUploadField
+                        value={client.src}
+                        alt={client.name}
+                        kind="image"
+                        compact
+                        maxWidth={420}
+                        targetMaxBytes={22_000}
+                        objectFit="contain"
+                        lightBg
+                        onChange={(nextUrl) => {
+                          const next = [...draft.clients];
+                          next[idx] = { ...client, src: nextUrl };
+                          setDraft({ ...draft, clients: next });
+                        }}
+                      />
                     </div>
                   ))}
                 </div>
@@ -1306,7 +1430,7 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
                     onChange={(e) => setDraft({ ...draft, seo: { ...draft.seo, keywords: e.target.value } })}
                   />
                 </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-4">
                   <label className={labelCls}>
                     Service Area
                     <input
@@ -1315,14 +1439,16 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
                       onChange={(e) => setDraft({ ...draft, seo: { ...draft.seo, areaServed: e.target.value } })}
                     />
                   </label>
-                  <label className={labelCls}>
-                    Social Share Image Path
-                    <input
-                      className={`${inputCls} font-mono`}
-                      value={draft.seo.ogImage}
-                      onChange={(e) => setDraft({ ...draft, seo: { ...draft.seo, ogImage: e.target.value } })}
-                    />
-                  </label>
+                  <MediaUploadField
+                    label="Social Share Image (OpenGraph)"
+                    value={draft.seo.ogImage}
+                    alt={draft.seo.title}
+                    kind="image"
+                    aspectClass="aspect-[16/9]"
+                    maxWidth={1200}
+                    targetMaxBytes={90_000}
+                    onChange={(nextUrl) => setDraft({ ...draft, seo: { ...draft.seo, ogImage: nextUrl } })}
+                  />
                 </div>
               </div>
 

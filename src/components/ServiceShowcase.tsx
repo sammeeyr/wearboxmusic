@@ -28,6 +28,8 @@ function ServiceMedia({ item }: { item: ServicePillar }) {
     <img
       src={item.image}
       alt={item.imageAlt}
+      loading="lazy"
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"

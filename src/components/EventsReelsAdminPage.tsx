@@ -1,5 +1,6 @@
 import { Plus, Trash2 } from 'lucide-react';
 import { SiteEventItem, SiteReelItem } from '../lib/siteConfig';
+import { MediaUploadField } from './MediaUploadField';
 
 interface EventsReelsAdminPageProps {
   events: SiteEventItem[];
@@ -163,14 +164,18 @@ export function EventsReelsAdminPage({
                     onChange={(e) => updateEvent(idx, { category: e.target.value })}
                   />
                 </label>
-                <label className={labelCls}>
-                  Image URL
-                  <input
-                    className={inputCls}
+                <div className="sm:col-span-2">
+                  <MediaUploadField
+                    label="Event Cover Image"
                     value={ev.image}
-                    onChange={(e) => updateEvent(idx, { image: e.target.value })}
+                    alt={ev.imageAlt}
+                    kind="image"
+                    aspectClass="aspect-[16/10]"
+                    maxWidth={960}
+                    targetMaxBytes={65_000}
+                    onChange={(nextUrl) => updateEvent(idx, { image: nextUrl })}
                   />
-                </label>
+                </div>
                 <label className={labelCls}>
                   CTA Label
                   <input
@@ -260,22 +265,32 @@ export function EventsReelsAdminPage({
                     onChange={(e) => updateReel(idx, { duration: e.target.value })}
                   />
                 </label>
-                <label className={labelCls}>
-                  Video MP4 URL
-                  <input
-                    className={inputCls}
+                <div className="sm:col-span-2">
+                  <MediaUploadField
+                    label="Reel Video / Embed (MP4, WebM, YouTube, or Vimeo)"
                     value={reel.videoUrl}
-                    onChange={(e) => updateReel(idx, { videoUrl: e.target.value })}
+                    posterValue={reel.posterUrl}
+                    alt={reel.alt}
+                    kind="video"
+                    aspectClass="aspect-[9/16]"
+                    onChange={(nextUrl) => updateReel(idx, { videoUrl: nextUrl })}
+                    onPosterGenerated={(posterDataUrl) =>
+                      updateReel(idx, { posterUrl: posterDataUrl })
+                    }
                   />
-                </label>
-                <label className={labelCls}>
-                  Poster Image URL
-                  <input
-                    className={inputCls}
+                </div>
+                <div className="sm:col-span-2">
+                  <MediaUploadField
+                    label="Reel Poster Thumbnail"
                     value={reel.posterUrl}
-                    onChange={(e) => updateReel(idx, { posterUrl: e.target.value })}
+                    alt={reel.alt}
+                    kind="image"
+                    aspectClass="aspect-[9/16]"
+                    maxWidth={720}
+                    targetMaxBytes={55_000}
+                    onChange={(nextUrl) => updateReel(idx, { posterUrl: nextUrl })}
                   />
-                </label>
+                </div>
                 <label className={labelCls}>
                   Link Label (optional)
                   <input

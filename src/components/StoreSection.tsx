@@ -247,6 +247,8 @@ export function StoreSection({
               <img
                 src={imageView === 'cover' ? coverImage : flyerImage}
                 alt={imageView === 'cover' ? coverAlt : flyerAlt}
+                loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="max-h-[520px] w-auto max-w-full rounded-md object-contain shadow-md"
               />

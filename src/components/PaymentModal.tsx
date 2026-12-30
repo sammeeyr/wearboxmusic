@@ -8,6 +8,7 @@ import {
 } from '../data/content';
 import { submitBooking } from '../lib/siteConfig';
 import { trackConversionEvent } from '../lib/trackingPixels';
+import { LegalTab } from './LegalModal';
 
 type PaymentMethodId = 'card' | 'paypal' | 'wallet' | 'bank';
 
@@ -15,6 +16,7 @@ interface PaymentModalProps {
   open: boolean;
   initialAmountUsd?: number;
   content: LocalizedContent['payment'];
+  onOpenLegal?: (tab: LegalTab) => void;
   onClose: () => void;
 }
 
@@ -22,6 +24,7 @@ export function PaymentModal({
   open,
   initialAmountUsd = 500,
   content,
+  onOpenLegal,
   onClose,
 }: PaymentModalProps) {
   const [selectedId, setSelectedId] = useState<string>('live-hold');
@@ -31,9 +34,7 @@ export function PaymentModal({
   const [clientName, setClientName] = useState('');
   const [clientEmail, setClientEmail] = useState('');
   const [eventDate, setEventDate] = useState('');
-  const [cardNumber, setCardNumber] = useState('');
-  const [cardExpiry, setCardExpiry] = useState('');
-  const [cardCvc, setCardCvc] = useState('');
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [error, setError] = useState('');
   const [processing, setProcessing] = useState(false);
   const [receipt, setReceipt] = useState<{
@@ -53,6 +54,7 @@ export function PaymentModal({
       setCustomAmount(String(initialAmountUsd));
     }
     setError('');
+    setTermsAccepted(false);
     setReceipt(null);
     setProcessing(false);
   }, [open, initialAmountUsd, content.options]);
@@ -95,6 +97,10 @@ export function PaymentModal({
 
     if (!trimmedName || !emailValid || amountUsd < 25) {
       setError(content.validationMsg);
+      return;
+    }
+    if (!termsAccepted) {
+      setError('Please agree to the Terms of Service, Refund Policy, and confirm you are 18+ (or have guardian permission).');
       return;
     }
     setError('');
@@ -345,46 +351,9 @@ export function PaymentModal({
 
               <div className="mt-4 pt-4 border-t border-neutral-200 dark:border-neutral-800">
                 {method === 'card' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                    <label className="block sm:col-span-2">
-                      <span className="text-xs text-neutral-600 dark:text-neutral-400">
-                        {content.cardNumberLabel}
-                      </span>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        placeholder="4242 •••• •••• 4242"
-                        value={cardNumber}
-                        onChange={(e) => setCardNumber(e.target.value)}
-                        className="mt-1 w-full rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#1b1b21] px-3 py-2 text-sm font-mono text-neutral-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
-                      />
-                    </label>
-                    <label className="block">
-                      <span className="text-xs text-neutral-600 dark:text-neutral-400">
-                        {content.cardExpiryLabel}
-                      </span>
-                      <input
-                        type="text"
-                        placeholder="08/29"
-                        value={cardExpiry}
-                        onChange={(e) => setCardExpiry(e.target.value)}
-                        className="mt-1 w-full rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#1b1b21] px-3 py-2 text-sm font-mono text-neutral-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
-                      />
-                    </label>
-                    <label className="block">
-                      <span className="text-xs text-neutral-600 dark:text-neutral-400">
-                        {content.cardCvcLabel}
-                      </span>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        placeholder="424"
-                        value={cardCvc}
-                        onChange={(e) => setCardCvc(e.target.value)}
-                        className="mt-1 w-full rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#1b1b21] px-3 py-2 text-sm font-mono text-neutral-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
-                      />
-                    </label>
-                  </div>
+                  <p className="text-xs leading-relaxed text-neutral-600 dark:text-neutral-400 rounded-md border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#191920] px-3 py-2.5">
+                    Demo mode — for your privacy and security, no card number, expiry, or CVC is collected or stored here. Confirmed deposits carry zero hidden fees and credit toward your final production invoice.
+                  </p>
                 )}
                 {method === 'paypal' && (
                   <p className="text-xs leading-relaxed text-neutral-600 dark:text-neutral-400">
@@ -403,6 +372,34 @@ export function PaymentModal({
                 )}
               </div>
             </div>
+
+            <label className="flex items-start gap-2.5 text-xs text-neutral-700 dark:text-neutral-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={termsAccepted}
+                onChange={(e) => setTermsAccepted(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-amber-500 shrink-0 cursor-pointer"
+              />
+              <span>
+                I agree to the{' '}
+                <button
+                  type="button"
+                  onClick={() => onOpenLegal?.('terms')}
+                  className="underline font-medium text-neutral-950 dark:text-white cursor-pointer"
+                >
+                  Terms of Service
+                </button>{' '}
+                and{' '}
+                <button
+                  type="button"
+                  onClick={() => onOpenLegal?.('refund')}
+                  className="underline font-medium text-neutral-950 dark:text-white cursor-pointer"
+                >
+                  Refund Policy
+                </button>
+                , and confirm I am 18+ (or have parent/guardian permission).
+              </span>
+            </label>
 
             {error && (
               <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">

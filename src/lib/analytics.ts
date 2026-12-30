@@ -9,6 +9,7 @@ import {
   setDoc,
   Timestamp,
 } from 'firebase/firestore';
+import { hasAnalyticsConsent } from './consent';
 import { db, handleFirestoreError, OperationType } from './firebase';
 
 export type AnalyticsEventType = 'visit' | 'whatsapp_click' | 'service_view';
@@ -63,6 +64,7 @@ async function writeAnalyticsEvent(payload: {
   target?: string;
   loadMs?: number | null;
 }): Promise<void> {
+  if (!hasAnalyticsConsent()) return;
   const id = makeEventId('evt');
   const data: Record<string, unknown> = {
     type: payload.type,

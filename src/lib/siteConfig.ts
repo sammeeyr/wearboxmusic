@@ -23,6 +23,11 @@ import {
   MEDIA_ASSETS,
 } from '../data/content';
 import { db, handleFirestoreError, OperationType } from './firebase';
+import {
+  DEFAULT_HERO_MEDIA,
+  HeroMediaSettings,
+  normalizeHeroMedia,
+} from './heroMedia';
 
 export interface SiteHeroConfig {
   kicker: string;
@@ -32,6 +37,7 @@ export interface SiteHeroConfig {
   secondaryCta: string;
   image: string;
   imageAlt: string;
+  media?: HeroMediaSettings;
 }
 
 export interface SiteStatsConfig {
@@ -272,9 +278,10 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
     subheadline: CONTENT.en.hero.subheadline,
     primaryCta: CONTENT.en.hero.primaryCta,
     secondaryCta: CONTENT.en.hero.secondaryCta,
-    image: MEDIA_ASSETS.liveProduction,
+    image: MEDIA_ASSETS.liveCrowd,
     imageAlt:
-      'MusicBox Productions outdoor festival main stage in New Jersey with MBP LED wall, truss rigging, and dual flown line-array speakers',
+      'MusicBox Productions outdoor sunset festival concert stage with dual glowing LED walls, amber lighting rig, and packed crowd',
+    media: { ...DEFAULT_HERO_MEDIA },
   },
   stats: {
     yearsLabel: CONTENT.en.stats.yearsLabel,
@@ -359,8 +366,8 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
     title: item.title,
     category: item.category,
     alt: item.alt,
-    objectFit: item.objectFit,
-    lightBg: item.lightBg,
+    ...(item.objectFit !== undefined ? { objectFit: item.objectFit } : {}),
+    ...(item.lightBg !== undefined ? { lightBg: item.lightBg } : {}),
   })),
   reels: [
     {
@@ -523,7 +530,11 @@ export async function loadPublishedSiteConfig(): Promise<SiteConfig | null> {
     if (!snap.exists()) return null;
     const data = snap.data() as Partial<SiteConfig>;
     return {
-      hero: { ...DEFAULT_SITE_CONFIG.hero, ...data.hero },
+      hero: {
+        ...DEFAULT_SITE_CONFIG.hero,
+        ...data.hero,
+        media: normalizeHeroMedia(data.hero?.media),
+      },
       stats: { ...DEFAULT_SITE_CONFIG.stats, ...data.stats },
       services:
         Array.isArray(data.services) && data.services.length > 0
@@ -569,24 +580,48 @@ export async function loadPublishedSiteConfig(): Promise<SiteConfig | null> {
   }
 }
 
+function stripUndefined<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value
+      .filter((entry) => entry !== undefined)
+      .map((entry) => stripUndefined(entry)) as unknown as T;
+  }
+  if (value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+    const out: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+      if (val !== undefined) {
+        out[key] = stripUndefined(val);
+      }
+    }
+    return out as T;
+  }
+  return value;
+}
+
 export async function saveSiteConfig(config: SiteConfig, adminUid: string): Promise<void> {
   const path = 'siteContent';
   try {
-    await setDoc(doc(db, path, 'main'), {
-      hero: config.hero,
+    const payload = stripUndefined({
+      hero: {
+        ...config.hero,
+        media: normalizeHeroMedia(config.hero?.media),
+      },
       stats: config.stats,
       services: config.services,
       store: config.store,
       founder: config.founder,
       series: config.series,
       gallery: config.gallery,
-      reels: config.reels ?? DEFAULT_SITE_CONFIG.reels,
-      events: config.events ?? DEFAULT_SITE_CONFIG.events,
+      reels: config.reels ?? DEFAULT_SITE_CONFIG.reels ?? [],
+      events: config.events ?? DEFAULT_SITE_CONFIG.events ?? [],
       clients: config.clients,
       contact: config.contact,
       seo: config.seo,
       searchMetrics: config.searchMetrics ?? DEFAULT_SITE_CONFIG.searchMetrics,
       tracking: config.tracking ?? DEFAULT_SITE_CONFIG.tracking,
+    });
+    await setDoc(doc(db, path, 'main'), {
+      ...payload,
       updatedAt: serverTimestamp(),
       updatedBy: adminUid,
     });

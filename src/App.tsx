@@ -2,12 +2,16 @@ import { Globe, Moon, Sun } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { AdminPanel } from './components/AdminPanel';
 import { ContactSection } from './components/ContactSection';
+import { CookieConsentBanner } from './components/CookieConsentBanner';
 import { EventsSection } from './components/EventsSection';
 import { FounderSection } from './components/FounderSection';
 import { GearAndAbout } from './components/GearAndAbout';
 import { Header } from './components/Header';
+import { HeroMediaStage } from './components/HeroMediaStage';
+import { LegalModal, LegalTab } from './components/LegalModal';
 import { PaymentModal } from './components/PaymentModal';
 import { RealMediaGallery } from './components/RealMediaGallery';
+import { ScrollProgressBar } from './components/ScrollProgressBar';
 import { ServiceShowcase } from './components/ServiceShowcase';
 import { SeriesSection } from './components/SeriesSection';
 import { CartItem, StoreCheckoutModal } from './components/StoreCheckoutModal';
@@ -22,6 +26,11 @@ import {
   MEDIA_ASSETS,
 } from './data/content';
 import { trackWebsiteVisit } from './lib/analytics';
+import {
+  CookieConsentPreferences,
+  readStoredConsent,
+  saveStoredConsent,
+} from './lib/consent';
 import { installTrackingPixels, trackConversionEvent } from './lib/trackingPixels';
 import {
   DEFAULT_SITE_CONFIG,
@@ -80,6 +89,14 @@ export default function App() {
     }
     return [];
   });
+  const [cookieConsent, setCookieConsent] = useState<CookieConsentPreferences | null>(() =>
+    readStoredConsent(),
+  );
+  const [consentBannerOpen, setConsentBannerOpen] = useState<boolean>(
+    () => readStoredConsent() === null,
+  );
+  const [legalOpen, setLegalOpen] = useState<boolean>(false);
+  const [legalTab, setLegalTab] = useState<LegalTab>('privacy');
 
   const t = CONTENT[language];
 
@@ -103,17 +120,17 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  // Log anonymous visit (once per session, skipped inside #admin)
+  // Log anonymous visit only after explicit analytics consent (skipped inside #admin)
   useEffect(() => {
-    if (!adminMode) {
+    if (!adminMode && cookieConsent?.analytics) {
       trackWebsiteVisit();
     }
-  }, [adminMode]);
+  }, [adminMode, cookieConsent?.analytics]);
 
-  // Install validated analytics/advertising pixels & verification tags
+  // Install validated analytics/advertising pixels & verification tags gated on consent
   useEffect(() => {
-    installTrackingPixels(siteConfig.tracking);
-  }, [siteConfig.tracking, adminMode]);
+    installTrackingPixels(siteConfig.tracking, cookieConsent);
+  }, [siteConfig.tracking, cookieConsent, adminMode]);
 
   // Dynamically sync SEO/AEO meta tags and JSON-LD schema from published SiteConfig
   useEffect(() => {
@@ -303,6 +320,28 @@ export default function App() {
     setPaymentOpen(true);
   };
 
+  const openLegal = (tab: LegalTab) => {
+    setLegalTab(tab);
+    setLegalOpen(true);
+  };
+
+  const handleSaveConsent = (prefs: { analytics: boolean; marketing: boolean }) => {
+    const next = saveStoredConsent(prefs);
+    setCookieConsent(next);
+    setConsentBannerOpen(false);
+    installTrackingPixels(siteConfig.tracking, next);
+    if (!adminMode && next.analytics) {
+      trackWebsiteVisit();
+    }
+  };
+
+  const handleBrowserDataCleared = () => {
+    setCartItems([]);
+    setCookieConsent(null);
+    setConsentBannerOpen(true);
+    installTrackingPixels(siteConfig.tracking, null);
+  };
+
   const addToCart = (variant: BookVariant, quantity: number) => {
     trackConversionEvent('addToCart', {
       item_name: variant.name,
@@ -380,18 +419,26 @@ export default function App() {
     ...t.hero,
     image: siteConfig.hero.image,
     imageAlt: siteConfig.hero.imageAlt,
+    media: siteConfig.hero.media,
   };
   const stats = language === 'en' ? siteConfig.stats : t.stats;
 
   return (
     <div className="min-h-screen bg-[#F7F7F5] text-[#111110] dark:bg-[#0C0C0E] dark:text-[#F4F4F2] transition-colors duration-200 page-fade-in">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-4 focus:py-2 focus:rounded-md focus:bg-amber-500 focus:text-neutral-950 focus:text-xs focus:font-semibold focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-neutral-950"
+      >
+        Skip to main content
+      </a>
+      <ScrollProgressBar />
       <Header
         content={t}
         activeSection={activeSection}
         onBookClick={() => openBooking(500)}
       />
 
-      <main>
+      <main id="main-content" tabIndex={-1} className="focus:outline-none">
         {/* ── Hero Section ── */}
         <section
           id="home"
@@ -399,23 +446,17 @@ export default function App() {
         >
           {/* Full-bleed split hero: Semantic headline left, real gallery festival stage photo right */}
           <div className="relative flex-1 grid grid-cols-1 lg:grid-cols-12 items-stretch">
-            {/* Hero Real Festival Stage Photography */}
-            <div className="relative order-1 lg:order-2 lg:col-span-7 min-h-[320px] sm:min-h-[420px] lg:min-h-[calc(100svh-9rem)] overflow-hidden bg-neutral-900">
-              <img
-                src={hero.image}
-                alt={hero.imageAlt}
-                referrerPolicy="no-referrer"
-                className="h-full w-full object-cover object-center hero-image-in"
-              />
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent lg:bg-gradient-to-r lg:from-[#F2F2EE]/30 lg:via-transparent lg:to-transparent dark:lg:from-[#0C0C0E]/55 pointer-events-none"
-              />
-            </div>
+            {/* Hero Animated Looping Stage / Media */}
+            <HeroMediaStage
+              image={hero.image}
+              imageAlt={hero.imageAlt}
+              media={hero.media}
+              className="order-1 lg:order-2 lg:col-span-7 min-h-[320px] sm:min-h-[420px] lg:min-h-[calc(100svh-9rem)]"
+            />
 
             {/* Hero Semantic Copy */}
             <div className="relative z-10 order-2 lg:order-1 lg:col-span-5 flex flex-col justify-center px-5 sm:px-8 lg:pl-12 xl:pl-20 py-10 lg:py-16">
-              <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 hero-in-1">
+              <p className="text-xs font-medium text-neutral-600 dark:text-neutral-400 hero-in-1">
                 {hero.kicker}
               </p>
               <h1
@@ -459,7 +500,7 @@ export default function App() {
                   ·
                 </span>
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                  <Globe className="h-3.5 w-3.5 text-neutral-400 shrink-0" />
+                  <Globe className="h-3.5 w-3.5 text-neutral-500 dark:text-neutral-400 shrink-0" />
                   <select
                     aria-label="Language"
                     value={language}
@@ -567,6 +608,7 @@ export default function App() {
         <ContactSection
           content={t.contactSection}
           whatsappPreset={language === 'en' ? siteConfig.contact.whatsappPreset : t.whatsapp.presetMessage}
+          onOpenLegal={openLegal}
           contactOverrides={{
             address: siteConfig.contact.address,
             phoneDisplay: siteConfig.contact.phoneDisplay,
@@ -615,11 +657,11 @@ export default function App() {
                     key={item.code}
                     type="button"
                     onClick={() => setLanguage(item.code)}
-                    className={`font-mono transition-colors cursor-pointer ${
-                      language === item.code
-                        ? 'text-amber-600 dark:text-amber-400 font-semibold'
-                        : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
-                    }`}
+                      className={`font-mono transition-colors cursor-pointer ${
+                        language === item.code
+                          ? 'text-amber-700 dark:text-amber-400 font-semibold'
+                          : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-white'
+                      }`}
                   >
                     {item.label}
                   </button>
@@ -629,7 +671,7 @@ export default function App() {
           </div>
 
           <div className="md:col-span-3">
-            <h3 className="text-xs font-semibold tracking-wide text-neutral-500 dark:text-neutral-400">
+            <h3 className="text-xs font-semibold tracking-wide text-neutral-600 dark:text-neutral-400">
               {t.footer.navTitle}
             </h3>
             <ul className="mt-3 space-y-2 text-sm text-neutral-700 dark:text-neutral-300">
@@ -677,10 +719,13 @@ export default function App() {
           </div>
 
           <div className="md:col-span-4">
-            <h3 className="text-xs font-semibold tracking-wide text-neutral-500 dark:text-neutral-400">
+            <h3 className="text-xs font-semibold tracking-wide text-neutral-600 dark:text-neutral-400">
               {t.footer.contactTitle}
             </h3>
             <ul className="mt-3 space-y-2 text-sm text-neutral-700 dark:text-neutral-300">
+              <li className="font-medium text-neutral-900 dark:text-neutral-100">
+                {CONTACT_INFO.company}
+              </li>
               <li>{siteConfig.contact.address}</li>
               <li>
                 <a
@@ -720,14 +765,78 @@ export default function App() {
           </div>
         </div>
 
+        <div className="border-t border-neutral-200 dark:border-neutral-800/80 py-4">
+          <nav
+            aria-label="Legal and privacy"
+            className="mx-auto max-w-6xl px-5 sm:px-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-neutral-600 dark:text-neutral-400"
+          >
+            <button
+              type="button"
+              onClick={() => openLegal('privacy')}
+              className="hover:text-neutral-950 dark:hover:text-white transition-colors cursor-pointer"
+            >
+              Privacy Policy
+            </button>
+            <button
+              type="button"
+              onClick={() => openLegal('terms')}
+              className="hover:text-neutral-950 dark:hover:text-white transition-colors cursor-pointer"
+            >
+              Terms of Service
+            </button>
+            <button
+              type="button"
+              onClick={() => openLegal('refund')}
+              className="hover:text-neutral-950 dark:hover:text-white transition-colors cursor-pointer"
+            >
+              Refund Policy
+            </button>
+            <button
+              type="button"
+              onClick={() => openLegal('cookies')}
+              className="hover:text-neutral-950 dark:hover:text-white transition-colors cursor-pointer"
+            >
+              Cookie Policy
+            </button>
+            <button
+              type="button"
+              onClick={() => setConsentBannerOpen(true)}
+              className="hover:text-neutral-950 dark:hover:text-white transition-colors cursor-pointer"
+            >
+              Cookie Settings
+            </button>
+            <button
+              type="button"
+              onClick={() => openLegal('media')}
+              className="hover:text-neutral-950 dark:hover:text-white transition-colors cursor-pointer"
+            >
+              Media Attribution
+            </button>
+            <button
+              type="button"
+              onClick={() => openLegal('unsubscribe')}
+              className="hover:text-neutral-950 dark:hover:text-white transition-colors cursor-pointer"
+            >
+              Unsubscribe
+            </button>
+            <button
+              type="button"
+              onClick={() => openLegal('delete')}
+              className="hover:text-neutral-950 dark:hover:text-white transition-colors cursor-pointer"
+            >
+              Delete Data
+            </button>
+          </nav>
+        </div>
+
         <div className="border-t border-neutral-200 dark:border-neutral-800/80 py-5">
-          <div className="mx-auto max-w-6xl px-5 sm:px-8 flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500 dark:text-neutral-400">
+          <div className="mx-auto max-w-6xl px-5 sm:px-8 flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-600 dark:text-neutral-400">
             <span>{t.footer.rights}</span>
             <div className="flex items-center gap-4">
               <button
                 type="button"
                 onClick={openAdmin}
-                className="hover:text-neutral-900 dark:hover:text-white transition-colors cursor-pointer"
+                className="hover:text-neutral-950 dark:hover:text-white transition-colors cursor-pointer"
               >
                 Admin
               </button>
@@ -735,7 +844,7 @@ export default function App() {
                 href={CONTACT_INFO.website}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hover:text-neutral-900 dark:hover:text-white transition-colors"
+                className="hover:text-neutral-950 dark:hover:text-white transition-colors"
               >
                 wearemusicbox.com
               </a>
@@ -756,6 +865,7 @@ export default function App() {
         open={paymentOpen}
         initialAmountUsd={paymentAmount}
         content={t.payment}
+        onOpenLegal={openLegal}
         onClose={() => setPaymentOpen(false)}
       />
 
@@ -767,7 +877,30 @@ export default function App() {
         onUpdateQty={updateCartQty}
         onRemoveItem={removeCartItem}
         onClearCart={() => setCartItems([])}
+        onOpenLegal={openLegal}
         onClose={() => setStoreModalOpen(false)}
+      />
+
+      <CookieConsentBanner
+        open={consentBannerOpen}
+        initialPreferences={cookieConsent}
+        onSave={handleSaveConsent}
+        onOpenCookiePolicy={() => openLegal('cookies')}
+        onClose={cookieConsent ? () => setConsentBannerOpen(false) : undefined}
+      />
+
+      <LegalModal
+        open={legalOpen}
+        initialTab={legalTab}
+        contact={{
+          company: CONTACT_INFO.company,
+          address: siteConfig.contact.address,
+          phoneDisplay: siteConfig.contact.phoneDisplay,
+          email: siteConfig.contact.email,
+          website: CONTACT_INFO.website,
+        }}
+        onClose={() => setLegalOpen(false)}
+        onBrowserDataCleared={handleBrowserDataCleared}
       />
     </div>
   );

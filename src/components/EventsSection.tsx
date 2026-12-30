@@ -86,6 +86,7 @@ export function EventsSection({ eventsOverride, onBookEvent }: EventsSectionProp
                       src={ev.image}
                       alt={ev.imageAlt}
                       loading="lazy"
+                      decoding="async"
                       className="h-full w-full object-cover object-top"
                     />
                   </div>

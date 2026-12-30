@@ -1,8 +1,10 @@
 import { ArrowUpRight, Instagram, Play } from 'lucide-react';
 import { Language, MEDIA_ASSETS } from '../data/content';
+import { SiteSeriesConfig } from '../lib/siteConfig';
 
 interface SeriesSectionProps {
   language: Language;
+  seriesOverride?: SiteSeriesConfig;
 }
 
 const SERIES_COPY: Record<
@@ -98,8 +100,27 @@ const SERIES_COPY: Record<
 const YOUTUBE_URL = 'https://www.youtube.com/@SoundGuyTLE';
 const INSTAGRAM_URL = 'https://www.instagram.com/soundguytle/';
 
-export function SeriesSection({ language }: SeriesSectionProps) {
-  const copy = SERIES_COPY[language];
+export function SeriesSection({ language, seriesOverride }: SeriesSectionProps) {
+  const baseCopy = SERIES_COPY[language];
+  const copy =
+    seriesOverride && language === 'en'
+      ? {
+          ...baseCopy,
+          heading: seriesOverride.heading,
+          lead: seriesOverride.lead,
+          body: seriesOverride.body,
+          episode1Label: seriesOverride.episode1Label,
+          episode1Title: seriesOverride.episode1Title,
+          episode2Label: seriesOverride.episode2Label,
+          episode2Title: seriesOverride.episode2Title,
+          cardCaption: seriesOverride.cardCaption,
+          cardSub: seriesOverride.cardSub,
+          imageAlt: seriesOverride.thumbnailAlt,
+        }
+      : baseCopy;
+  const youtubeHref = seriesOverride?.youtubeUrl || YOUTUBE_URL;
+  const instagramHref = seriesOverride?.instagramUrl || INSTAGRAM_URL;
+  const thumbSrc = seriesOverride?.thumbnail || MEDIA_ASSETS.training;
 
   return (
     <section
@@ -127,7 +148,7 @@ export function SeriesSection({ language }: SeriesSectionProps) {
             <ul className="mt-7 divide-y divide-neutral-200 dark:divide-neutral-800 border-t border-b border-neutral-200 dark:border-neutral-800">
               <li>
                 <a
-                  href={YOUTUBE_URL}
+                  href={youtubeHref}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="group py-4 flex items-center justify-between gap-4 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
@@ -163,7 +184,7 @@ export function SeriesSection({ language }: SeriesSectionProps) {
 
             <div className="mt-7 flex flex-wrap items-center gap-3">
               <a
-                href={YOUTUBE_URL}
+                href={youtubeHref}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-amber-500 hover:bg-amber-400 text-neutral-950 text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
@@ -172,7 +193,7 @@ export function SeriesSection({ language }: SeriesSectionProps) {
                 <span>{copy.watchCta}</span>
               </a>
               <a
-                href={INSTAGRAM_URL}
+                href={instagramHref}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md border border-neutral-300 dark:border-neutral-700 text-sm font-medium text-neutral-900 dark:text-neutral-100 hover:border-amber-500 transition-colors whitespace-nowrap shrink-0"
@@ -186,13 +207,13 @@ export function SeriesSection({ language }: SeriesSectionProps) {
           {/* Right: Linked Episode 1 visual card */}
           <div className="lg:col-span-6">
             <a
-              href={YOUTUBE_URL}
+              href={youtubeHref}
               target="_blank"
               rel="noopener noreferrer"
               className="group relative block aspect-[16/10] rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-800 bg-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
             >
               <img
-                src={MEDIA_ASSETS.training}
+                src={thumbSrc}
                 alt={copy.imageAlt}
                 loading="lazy"
                 referrerPolicy="no-referrer"

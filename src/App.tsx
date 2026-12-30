@@ -1,6 +1,8 @@
 import { Globe, Moon, Sun } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { AdminPanel } from './components/AdminPanel';
 import { ContactSection } from './components/ContactSection';
+import { EventsSection } from './components/EventsSection';
 import { FounderSection } from './components/FounderSection';
 import { GearAndAbout } from './components/GearAndAbout';
 import { Header } from './components/Header';
@@ -19,6 +21,13 @@ import {
   Language,
   MEDIA_ASSETS,
 } from './data/content';
+import { trackWebsiteVisit } from './lib/analytics';
+import { installTrackingPixels, trackConversionEvent } from './lib/trackingPixels';
+import {
+  DEFAULT_SITE_CONFIG,
+  loadPublishedSiteConfig,
+  SiteConfig,
+} from './lib/siteConfig';
 
 const LANGUAGE_LABELS: { code: Language; label: string }[] = [
   { code: 'en', label: 'EN' },
@@ -50,6 +59,14 @@ export default function App() {
   });
 
   const [activeSection, setActiveSection] = useState<string>('home');
+  const [siteConfig, setSiteConfig] = useState<SiteConfig>(DEFAULT_SITE_CONFIG);
+  const [adminMode, setAdminMode] = useState<boolean>(() => {
+    try {
+      return window.location.hash === '#admin';
+    } catch {
+      return false;
+    }
+  });
   const [paymentOpen, setPaymentOpen] = useState<boolean>(false);
   const [paymentAmount, setPaymentAmount] = useState<number>(500);
   const [storeModalOpen, setStoreModalOpen] = useState<boolean>(false);
@@ -65,6 +82,144 @@ export default function App() {
   });
 
   const t = CONTENT[language];
+
+  // Fetch published CMS content from Firestore (falls back silently to bundled defaults)
+  useEffect(() => {
+    let active = true;
+    loadPublishedSiteConfig().then((remote) => {
+      if (active && remote) setSiteConfig(remote);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Sync #admin URL hash for discreet direct access
+  useEffect(() => {
+    const onHashChange = () => {
+      setAdminMode(window.location.hash === '#admin');
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  // Log anonymous visit (once per session, skipped inside #admin)
+  useEffect(() => {
+    if (!adminMode) {
+      trackWebsiteVisit();
+    }
+  }, [adminMode]);
+
+  // Install validated analytics/advertising pixels & verification tags
+  useEffect(() => {
+    installTrackingPixels(siteConfig.tracking);
+  }, [siteConfig.tracking, adminMode]);
+
+  // Dynamically sync SEO/AEO meta tags and JSON-LD schema from published SiteConfig
+  useEffect(() => {
+    const setMeta = (selector: string, attr: 'name' | 'property', key: string, content: string) => {
+      let el = document.querySelector<HTMLMetaElement>(selector);
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(attr, key);
+        document.head.appendChild(el);
+      }
+      el.setAttribute('content', content);
+    };
+
+    document.title = siteConfig.seo.title;
+    setMeta('meta[name="description"]', 'name', 'description', siteConfig.seo.description);
+    setMeta('meta[name="keywords"]', 'name', 'keywords', siteConfig.seo.keywords);
+    setMeta('meta[property="og:title"]', 'property', 'og:title', siteConfig.seo.title);
+    setMeta('meta[property="og:description"]', 'property', 'og:description', siteConfig.seo.description);
+    setMeta('meta[property="og:image"]', 'property', 'og:image', siteConfig.seo.ogImage);
+    setMeta('meta[name="twitter:title"]', 'name', 'twitter:title', siteConfig.seo.title);
+    setMeta('meta[name="twitter:description"]', 'name', 'twitter:description', siteConfig.seo.description);
+    setMeta('meta[name="twitter:image"]', 'name', 'twitter:image', siteConfig.seo.ogImage);
+
+    const lowestPrice =
+      siteConfig.store.variants.length > 0
+        ? Math.min(...siteConfig.store.variants.map((v) => v.priceUsd))
+        : 30;
+    const areaServed = siteConfig.seo.areaServed
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const schema = {
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'LocalBusiness',
+          '@id': 'https://www.wearemusicbox.com/#organization',
+          name: CONTACT_INFO.company,
+          description: siteConfig.seo.description,
+          url: CONTACT_INFO.website,
+          telephone: siteConfig.contact.phoneRaw,
+          email: siteConfig.contact.email,
+          priceRange: siteConfig.seo.priceRange,
+          areaServed,
+          address: {
+            '@type': 'PostalAddress',
+            streetAddress: siteConfig.contact.address,
+            addressLocality: 'Irvington',
+            addressRegion: 'NJ',
+            addressCountry: 'US',
+          },
+          founder: {
+            '@type': 'Person',
+            name: siteConfig.founder.name,
+            jobTitle: siteConfig.founder.bioLine,
+            url: siteConfig.founder.websiteUrl,
+            sameAs: [
+              siteConfig.founder.instagramUrl,
+              siteConfig.series.youtubeUrl,
+              siteConfig.series.instagramUrl,
+            ],
+          },
+          sameAs: [
+            siteConfig.contact.instagramUrl,
+            siteConfig.series.youtubeUrl,
+            siteConfig.series.instagramUrl,
+          ],
+        },
+        {
+          '@type': 'Book',
+          name: siteConfig.store.title,
+          author: { '@type': 'Person', name: siteConfig.founder.name },
+          description: siteConfig.store.subtitle,
+          offers: {
+            '@type': 'Offer',
+            price: lowestPrice.toFixed(2),
+            priceCurrency: 'USD',
+            availability: 'https://schema.org/InStock',
+          },
+        },
+        {
+          '@type': 'WebPage',
+          name: `${siteConfig.series.heading} (@SoundGuyTLE)`,
+          description: siteConfig.series.body,
+          url: siteConfig.series.youtubeUrl,
+        },
+        {
+          '@type': 'FAQPage',
+          mainEntity: siteConfig.seo.faqs.map((faq) => ({
+            '@type': 'Question',
+            name: faq.question,
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: faq.answer,
+            },
+          })),
+        },
+      ],
+    };
+
+    const ldEl = document.getElementById('mbp-jsonld');
+    if (ldEl) {
+      ldEl.textContent = JSON.stringify(schema);
+    }
+  }, [siteConfig]);
 
   useEffect(() => {
     try {
@@ -96,7 +251,8 @@ export default function App() {
 
   // Scroll spy for smooth active nav underline
   useEffect(() => {
-    const sectionIds = ['home', 'services', 'store', 'about', 'contact'];
+    if (adminMode) return;
+    const sectionIds = ['home', 'services', 'events', 'store', 'series', 'about', 'contact'];
     const observer = new IntersectionObserver(
       (entries) => {
         const visible = entries
@@ -114,7 +270,33 @@ export default function App() {
       if (el) observer.observe(el);
     });
     return () => observer.disconnect();
-  }, []);
+  }, [adminMode]);
+
+  // Smooth scroll-triggered reveal for below-the-fold sections
+  useEffect(() => {
+    if (adminMode) return;
+    const sections = Array.from(
+      document.querySelectorAll<HTMLElement>('main > section:not(#home)'),
+    );
+    if (sections.length === 0) return;
+
+    sections.forEach((sec) => sec.classList.add('reveal-section'));
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { rootMargin: '0px 0px -8% 0px', threshold: 0.06 },
+    );
+
+    sections.forEach((sec) => observer.observe(sec));
+    return () => observer.disconnect();
+  }, [adminMode]);
 
   const openBooking = (amountUsd = 500) => {
     setPaymentAmount(amountUsd);
@@ -122,6 +304,11 @@ export default function App() {
   };
 
   const addToCart = (variant: BookVariant, quantity: number) => {
+    trackConversionEvent('addToCart', {
+      item_name: variant.name,
+      value: Number((variant.priceUsd * quantity).toFixed(2)),
+      currency: 'USD',
+    });
     setCartItems((prev) => {
       const existing = prev.find((item) => item.variantId === variant.id);
       if (existing) {
@@ -167,8 +354,37 @@ export default function App() {
 
   const cartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
 
+  const openAdmin = () => {
+    window.location.hash = 'admin';
+    setAdminMode(true);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const exitAdmin = () => {
+    window.location.hash = '';
+    setAdminMode(false);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  if (adminMode) {
+    return (
+      <AdminPanel
+        config={siteConfig}
+        onConfigPublished={setSiteConfig}
+        onExit={exitAdmin}
+      />
+    );
+  }
+
+  const hero = language === 'en' ? siteConfig.hero : {
+    ...t.hero,
+    image: siteConfig.hero.image,
+    imageAlt: siteConfig.hero.imageAlt,
+  };
+  const stats = language === 'en' ? siteConfig.stats : t.stats;
+
   return (
-    <div className="min-h-screen bg-[#F7F7F5] text-[#111110] dark:bg-[#0C0C0E] dark:text-[#F4F4F2] transition-colors duration-200">
+    <div className="min-h-screen bg-[#F7F7F5] text-[#111110] dark:bg-[#0C0C0E] dark:text-[#F4F4F2] transition-colors duration-200 page-fade-in">
       <Header
         content={t}
         activeSection={activeSection}
@@ -186,10 +402,10 @@ export default function App() {
             {/* Hero Real Festival Stage Photography */}
             <div className="relative order-1 lg:order-2 lg:col-span-7 min-h-[320px] sm:min-h-[420px] lg:min-h-[calc(100svh-9rem)] overflow-hidden bg-neutral-900">
               <img
-                src={MEDIA_ASSETS.liveProduction}
-                alt="MusicBox Productions outdoor festival main stage with MBP LED wall centerpiece and dual flown line-array speaker stacks"
+                src={hero.image}
+                alt={hero.imageAlt}
                 referrerPolicy="no-referrer"
-                className="h-full w-full object-cover object-center"
+                className="h-full w-full object-cover object-center hero-image-in"
               />
               <div
                 aria-hidden="true"
@@ -199,32 +415,32 @@ export default function App() {
 
             {/* Hero Semantic Copy */}
             <div className="relative z-10 order-2 lg:order-1 lg:col-span-5 flex flex-col justify-center px-5 sm:px-8 lg:pl-12 xl:pl-20 py-10 lg:py-16">
-              <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                {t.hero.kicker}
+              <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 hero-in-1">
+                {hero.kicker}
               </p>
               <h1
-                className="mt-2.5 font-display font-semibold tracking-[-0.025em] text-neutral-950 dark:text-white leading-[1.06]"
+                className="mt-2.5 font-display font-semibold tracking-[-0.025em] text-neutral-950 dark:text-white leading-[1.06] hero-in-1"
                 style={{ fontSize: 'clamp(2.25rem, 4vw, 3.6rem)' }}
               >
-                {t.hero.headline}
+                {hero.headline}
               </h1>
-              <p className="mt-5 text-[15px] sm:text-base leading-relaxed text-neutral-600 dark:text-neutral-300 max-w-xl">
-                {t.hero.subheadline}
+              <p className="mt-5 text-[15px] sm:text-base leading-relaxed text-neutral-600 dark:text-neutral-300 max-w-xl hero-in-2">
+                {hero.subheadline}
               </p>
 
-              <div className="mt-8 flex flex-wrap items-center gap-3">
+              <div className="mt-8 flex flex-wrap items-center gap-3 hero-in-3">
                 <button
                   type="button"
                   onClick={() => openBooking(500)}
                   className="px-5 py-3 rounded-md bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-neutral-950 text-sm font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  {t.hero.primaryCta}
+                  {hero.primaryCta}
                 </button>
                 <a
                   href="#services"
                   className="px-5 py-3 rounded-md border border-neutral-300 dark:border-neutral-700 hover:border-neutral-500 dark:hover:border-neutral-500 text-sm font-medium text-neutral-900 dark:text-neutral-100 transition-colors whitespace-nowrap shrink-0"
                 >
-                  {t.hero.secondaryCta}
+                  {hero.secondaryCta}
                 </a>
               </div>
 
@@ -270,34 +486,34 @@ export default function App() {
             <div className="mx-auto max-w-6xl px-5 sm:px-8 py-6 grid grid-cols-2 lg:grid-cols-4 gap-6">
               <div>
                 <div className="font-display text-xl sm:text-2xl font-semibold tabular-nums text-neutral-950 dark:text-white">
-                  {t.stats.yearsLabel}
+                  {stats.yearsLabel}
                 </div>
                 <div className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
-                  {t.stats.yearsSub}
+                  {stats.yearsSub}
                 </div>
               </div>
               <div>
                 <div className="font-display text-xl sm:text-2xl font-semibold text-neutral-950 dark:text-white">
-                  {t.stats.pillarsLabel}
+                  {stats.pillarsLabel}
                 </div>
                 <div className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
-                  {t.stats.pillarsSub}
+                  {stats.pillarsSub}
                 </div>
               </div>
               <div>
                 <div className="font-display text-xl sm:text-2xl font-semibold text-neutral-950 dark:text-white">
-                  {t.stats.brandsLabel}
+                  {stats.brandsLabel}
                 </div>
                 <div className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
-                  {t.stats.brandsSub}
+                  {stats.brandsSub}
                 </div>
               </div>
               <div>
                 <div className="font-display text-xl sm:text-2xl font-semibold text-neutral-950 dark:text-white">
-                  {t.stats.locationLabel}
+                  {stats.locationLabel}
                 </div>
                 <div className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
-                  {t.stats.locationSub}
+                  {stats.locationSub}
                 </div>
               </div>
             </div>
@@ -306,13 +522,20 @@ export default function App() {
 
         <ServiceShowcase
           content={t.servicesSection}
+          servicesOverride={language === 'en' ? siteConfig.services : undefined}
           onBookService={(depositUsd) => openBooking(depositUsd)}
+        />
+
+        <EventsSection
+          eventsOverride={siteConfig.events}
+          onBookEvent={(depositUsd) => openBooking(depositUsd ?? 500)}
         />
 
         <StoreSection
           language={language}
           currencyCode={currencyCode}
           cartCount={cartCount}
+          storeOverride={siteConfig.store}
           onAddToCart={addToCart}
           onBuyNow={buyNow}
           onOpenCart={() => setStoreModalOpen(true)}
@@ -324,15 +547,33 @@ export default function App() {
           onBookClick={() => openBooking(500)}
         />
 
-        <FounderSection language={language} />
+        <FounderSection
+          language={language}
+          founderOverride={siteConfig.founder}
+        />
 
-        <SeriesSection language={language} />
+        <SeriesSection
+          language={language}
+          seriesOverride={language === 'en' ? siteConfig.series : undefined}
+        />
 
-        <RealMediaGallery language={language} />
+        <RealMediaGallery
+          language={language}
+          galleryOverride={siteConfig.gallery}
+          reelsOverride={siteConfig.reels}
+          clientsOverride={siteConfig.clients}
+        />
 
         <ContactSection
           content={t.contactSection}
-          whatsappPreset={t.whatsapp.presetMessage}
+          whatsappPreset={language === 'en' ? siteConfig.contact.whatsappPreset : t.whatsapp.presetMessage}
+          contactOverrides={{
+            address: siteConfig.contact.address,
+            phoneDisplay: siteConfig.contact.phoneDisplay,
+            phoneRaw: siteConfig.contact.phoneRaw,
+            email: siteConfig.contact.email,
+            secondaryEmail: siteConfig.contact.secondaryEmail,
+          }}
         />
       </main>
 
@@ -403,8 +644,18 @@ export default function App() {
                 </a>
               </li>
               <li>
+                <a href="#events" className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">
+                  Events
+                </a>
+              </li>
+              <li>
                 <a href="#store" className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">
                   Store
+                </a>
+              </li>
+              <li>
+                <a href="#series" className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">
+                  SoundGuyTLE
                 </a>
               </li>
               <li>
@@ -430,39 +681,39 @@ export default function App() {
               {t.footer.contactTitle}
             </h3>
             <ul className="mt-3 space-y-2 text-sm text-neutral-700 dark:text-neutral-300">
-              <li>{CONTACT_INFO.address}</li>
+              <li>{siteConfig.contact.address}</li>
               <li>
                 <a
-                  href={`tel:${CONTACT_INFO.phoneRaw}`}
+                  href={`tel:${siteConfig.contact.phoneRaw}`}
                   className="font-mono tabular-nums hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
                 >
-                  {CONTACT_INFO.phoneDisplay}
+                  {siteConfig.contact.phoneDisplay}
                 </a>
               </li>
               <li>
                 <a
-                  href={`mailto:${CONTACT_INFO.email}`}
+                  href={`mailto:${siteConfig.contact.email}`}
                   className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
                 >
-                  {CONTACT_INFO.email}
+                  {siteConfig.contact.email}
                 </a>
               </li>
               <li>
                 <a
-                  href="mailto:madtrackz@yahoo.com"
+                  href={`mailto:${siteConfig.contact.secondaryEmail}`}
                   className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
                 >
-                  madtrackz@yahoo.com
+                  {siteConfig.contact.secondaryEmail}
                 </a>
               </li>
               <li>
                 <a
-                  href="https://www.instagram.com/demarkeyz"
+                  href={siteConfig.contact.instagramUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
                 >
-                  Instagram · @demarkeyz
+                  Instagram · {siteConfig.contact.instagramHandle}
                 </a>
               </li>
             </ul>
@@ -472,19 +723,34 @@ export default function App() {
         <div className="border-t border-neutral-200 dark:border-neutral-800/80 py-5">
           <div className="mx-auto max-w-6xl px-5 sm:px-8 flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500 dark:text-neutral-400">
             <span>{t.footer.rights}</span>
-            <a
-              href={CONTACT_INFO.website}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-neutral-900 dark:hover:text-white transition-colors"
-            >
-              wearemusicbox.com
-            </a>
+            <div className="flex items-center gap-4">
+              <button
+                type="button"
+                onClick={openAdmin}
+                className="hover:text-neutral-900 dark:hover:text-white transition-colors cursor-pointer"
+              >
+                Admin
+              </button>
+              <a
+                href={CONTACT_INFO.website}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-neutral-900 dark:hover:text-white transition-colors"
+              >
+                wearemusicbox.com
+              </a>
+            </div>
           </div>
         </div>
       </footer>
 
-      <WhatsAppFloat content={t.whatsapp} />
+      <WhatsAppFloat
+        content={
+          language === 'en'
+            ? { ...t.whatsapp, presetMessage: siteConfig.contact.whatsappPreset }
+            : t.whatsapp
+        }
+      />
 
       <PaymentModal
         open={paymentOpen}

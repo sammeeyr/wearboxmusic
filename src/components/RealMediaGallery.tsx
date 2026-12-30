@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ArrowUpRight, ChevronLeft, ChevronRight, Play, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
   CLIENT_LOGOS,
@@ -6,9 +6,18 @@ import {
   GalleryMediaItem,
   Language,
 } from '../data/content';
+import {
+  DEFAULT_SITE_CONFIG,
+  SiteClientItem,
+  SiteGalleryItem,
+  SiteReelItem,
+} from '../lib/siteConfig';
 
 interface RealMediaGalleryProps {
   language: Language;
+  galleryOverride?: SiteGalleryItem[];
+  reelsOverride?: SiteReelItem[];
+  clientsOverride?: SiteClientItem[];
 }
 
 const LABELS: Record<
@@ -61,14 +70,38 @@ const LABELS: Record<
   },
 };
 
-export function RealMediaGallery({ language }: RealMediaGalleryProps) {
+export function RealMediaGallery({
+  language,
+  galleryOverride,
+  reelsOverride,
+  clientsOverride,
+}: RealMediaGalleryProps) {
   const labels = LABELS[language];
   const [filter, setFilter] = useState<string>('All');
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
+  const [activeReel, setActiveReel] = useState<SiteReelItem | null>(null);
+
+  const gallerySource: GalleryMediaItem[] =
+    galleryOverride && galleryOverride.length > 0
+      ? galleryOverride.map((item) => ({
+          src: item.src,
+          title: item.title,
+          category: item.category,
+          alt: item.alt,
+          objectFit: item.objectFit,
+          lightBg: item.lightBg,
+        }))
+      : GALLERY_ITEMS;
+  const reelsSource: SiteReelItem[] =
+    reelsOverride && reelsOverride.length > 0
+      ? reelsOverride
+      : DEFAULT_SITE_CONFIG.reels ?? [];
+  const clientsSource =
+    clientsOverride && clientsOverride.length > 0 ? clientsOverride : CLIENT_LOGOS;
 
   const categories = ['All', 'Live Production', 'Installations', 'Backline & Gear'];
 
-  const filteredItems: GalleryMediaItem[] = GALLERY_ITEMS.filter((item) => {
+  const filteredItems: GalleryMediaItem[] = gallerySource.filter((item) => {
     if (filter === 'All') return true;
     if (filter === 'Live Production') return item.category === 'Live Production' || item.category === 'Production Support';
     if (filter === 'Installations') return item.category === 'Installations';
@@ -81,13 +114,16 @@ export function RealMediaGallery({ language }: RealMediaGalleryProps) {
   });
 
   useEffect(() => {
-    if (activeIdx === null) return;
+    if (activeIdx === null && !activeReel) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setActiveIdx(null);
-      if (e.key === 'ArrowRight') {
+      if (e.key === 'Escape') {
+        setActiveIdx(null);
+        setActiveReel(null);
+      }
+      if (activeIdx !== null && e.key === 'ArrowRight') {
         setActiveIdx((prev) => (prev === null ? null : (prev + 1) % filteredItems.length));
       }
-      if (e.key === 'ArrowLeft') {
+      if (activeIdx !== null && e.key === 'ArrowLeft') {
         setActiveIdx((prev) =>
           prev === null ? null : (prev - 1 + filteredItems.length) % filteredItems.length,
         );
@@ -95,7 +131,7 @@ export function RealMediaGallery({ language }: RealMediaGalleryProps) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeIdx, filteredItems.length]);
+  }, [activeIdx, activeReel, filteredItems.length]);
 
   const activeItem = activeIdx !== null ? filteredItems[activeIdx] : null;
 
@@ -115,9 +151,9 @@ export function RealMediaGallery({ language }: RealMediaGalleryProps) {
           </h2>
 
           <div className="mt-8 grid grid-cols-2 sm:grid-cols-4 gap-4">
-            {CLIENT_LOGOS.map((client) => (
+            {clientsSource.map((client) => (
               <div
-                key={client.name}
+                key={`${client.name}-${client.src}`}
                 className="h-20 rounded-lg bg-white border border-neutral-200 dark:border-neutral-800 px-5 py-3 flex items-center justify-center"
               >
                 <img
@@ -131,6 +167,62 @@ export function RealMediaGallery({ language }: RealMediaGalleryProps) {
             ))}
           </div>
         </div>
+
+        {/* Reels Showcase */}
+        {reelsSource.length > 0 && (
+          <div className="mt-20">
+            <div className="flex items-end justify-between gap-4">
+              <div>
+                <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
+                  Reels
+                </p>
+                <h2 className="mt-1.5 font-display text-2xl sm:text-3xl font-semibold tracking-tight text-neutral-950 dark:text-white leading-[1.1]">
+                  Video highlights &amp; series trailers.
+                </h2>
+              </div>
+            </div>
+
+            <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {reelsSource.map((reel) => (
+                <button
+                  key={reel.id}
+                  type="button"
+                  onClick={() => setActiveReel(reel)}
+                  className="card-hover-lift group text-left rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#131317] hover:border-amber-500/70 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                >
+                  <div className="relative aspect-[9/16] bg-neutral-950 overflow-hidden">
+                    <img
+                      src={reel.posterUrl}
+                      alt={reel.alt}
+                      loading="lazy"
+                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent"
+                    />
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <span className="h-12 w-12 rounded-full bg-amber-500 text-neutral-950 flex items-center justify-center shadow-lg transition-transform duration-200 group-hover:scale-105">
+                        <Play className="h-5 w-5 fill-current ml-0.5" />
+                      </span>
+                    </div>
+                    <span className="absolute top-3 right-3 px-2 py-0.5 rounded bg-black/70 font-mono text-xs tabular-nums text-white">
+                      {reel.duration}
+                    </span>
+                    <div className="absolute inset-x-0 bottom-0 p-4 text-white">
+                      <h3 className="font-display text-base font-semibold leading-snug">
+                        {reel.title}
+                      </h3>
+                      <p className="mt-1 text-xs text-neutral-200 line-clamp-2">
+                        {reel.caption}
+                      </p>
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Real Project & Equipment Gallery */}
         <div className="mt-20">
@@ -175,7 +267,7 @@ export function RealMediaGallery({ language }: RealMediaGalleryProps) {
                 key={item.src}
                 type="button"
                 onClick={() => setActiveIdx(idx)}
-                className="group text-left rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#131317] transition-colors hover:border-amber-500/60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                className="card-hover-lift group text-left rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#131317] hover:border-amber-500/60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
               >
                 <div
                   className={`aspect-[4/3] overflow-hidden ${
@@ -209,7 +301,7 @@ export function RealMediaGallery({ language }: RealMediaGalleryProps) {
       {/* Full-Resolution Lightbox Modal */}
       {activeItem && activeIdx !== null && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 sm:p-8"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-[2px] modal-backdrop-in p-4 sm:p-8"
           role="dialog"
           aria-modal="true"
           aria-label={activeItem.title}
@@ -249,7 +341,7 @@ export function RealMediaGallery({ language }: RealMediaGalleryProps) {
             </>
           )}
 
-          <div className="max-w-5xl w-full flex flex-col items-center">
+          <div className="modal-panel-in max-w-5xl w-full flex flex-col items-center">
             <img
               src={activeItem.src}
               alt={activeItem.alt}
@@ -261,6 +353,55 @@ export function RealMediaGallery({ language }: RealMediaGalleryProps) {
               <h3 className="mt-1 font-display text-lg font-semibold text-white">
                 {activeItem.title}
               </h3>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Full-Screen Reel Video Modal */}
+      {activeReel && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/92 backdrop-blur-[2px] modal-backdrop-in p-4 sm:p-8"
+          role="dialog"
+          aria-modal="true"
+          aria-label={activeReel.title}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setActiveReel(null);
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setActiveReel(null)}
+            aria-label="Close video player"
+            className="absolute top-4 right-4 h-10 w-10 rounded-md bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
+          >
+            <X className="h-5 w-5" />
+          </button>
+
+          <div className="modal-panel-in w-full max-w-md flex flex-col items-center">
+            <div className="w-full aspect-[9/16] max-h-[75vh] rounded-xl overflow-hidden bg-black border border-white/15">
+              <video
+                src={activeReel.videoUrl}
+                poster={activeReel.posterUrl}
+                controls
+                autoPlay
+                playsInline
+                className="h-full w-full object-contain"
+              />
+            </div>
+            <div className="mt-4 w-full text-center text-white">
+              <h3 className="font-display text-lg font-semibold">{activeReel.title}</h3>
+              <p className="mt-1 text-xs text-neutral-300">{activeReel.caption}</p>
+              {activeReel.ctaUrl && activeReel.ctaLabel && (
+                <a
+                  href={activeReel.ctaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-amber-400 hover:text-amber-300"
+                >
+                  <span>{activeReel.ctaLabel}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </a>
+              )}
             </div>
           </div>
         </div>

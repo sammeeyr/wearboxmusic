@@ -1,9 +1,12 @@
 import { ArrowUpRight } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { LocalizedContent, ServicePillar } from '../data/content';
+import { trackServiceView } from '../lib/analytics';
+import { SiteServiceItem } from '../lib/siteConfig';
 
 interface ServiceShowcaseProps {
   content: LocalizedContent['servicesSection'];
+  servicesOverride?: SiteServiceItem[];
   onBookService: (depositUsd: number) => void;
 }
 
@@ -32,8 +35,49 @@ function ServiceMedia({ item }: { item: ServicePillar }) {
   );
 }
 
-export function ServiceShowcase({ content, onBookService }: ServiceShowcaseProps) {
-  const [primary, ...secondary] = content.items;
+export function ServiceShowcase({
+  content,
+  servicesOverride,
+  onBookService,
+}: ServiceShowcaseProps) {
+  const items: ServicePillar[] =
+    servicesOverride && servicesOverride.length > 0
+      ? servicesOverride.map((s, idx) => ({
+          index: `0${idx + 1}`,
+          id: s.id,
+          title: s.title,
+          subtitle: '',
+          description: s.description,
+          highlights: s.highlights,
+          ctaLabel: s.ctaLabel,
+          depositUsd: s.depositUsd,
+          image: s.image,
+          imageAlt: s.imageAlt,
+        }))
+      : content.items;
+  const [primary, ...secondary] = items;
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            const label = entry.target.getAttribute('data-service-label');
+            if (label) trackServiceView(label);
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.4 },
+    );
+
+    items.forEach((item) => {
+      const el = document.getElementById(`service-card-${item.id}`);
+      if (el) observer.observe(el);
+    });
+
+    return () => observer.disconnect();
+  }, [items]);
 
   return (
     <section
@@ -53,7 +97,11 @@ export function ServiceShowcase({ content, onBookService }: ServiceShowcaseProps
         {/* Asymmetric editorial grid: featured Live Production row + 2-column Installations & Support */}
         <div className="mt-12 space-y-8">
           {/* Primary Pillar: Live Production */}
-          <article className="group grid grid-cols-1 lg:grid-cols-12 items-stretch rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#131317]">
+          <article
+            id={`service-card-${primary.id}`}
+            data-service-label={primary.title}
+            className="card-hover-lift group grid grid-cols-1 lg:grid-cols-12 items-stretch rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-800 hover:border-amber-500/60 bg-white dark:bg-[#131317]"
+          >
             <div className="lg:col-span-7 relative min-h-[260px] lg:min-h-[380px] overflow-hidden bg-neutral-900">
               <ServiceMedia item={primary} />
               <div
@@ -83,7 +131,10 @@ export function ServiceShowcase({ content, onBookService }: ServiceShowcaseProps
               <div className="mt-8 pt-5 border-t border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-4">
                 <button
                   type="button"
-                  onClick={() => onBookService(primary.depositUsd)}
+                  onClick={() => {
+                    trackServiceView(primary.title);
+                    onBookService(primary.depositUsd);
+                  }}
                   className="inline-flex items-center gap-1.5 text-sm font-semibold text-neutral-950 dark:text-white hover:text-amber-600 dark:hover:text-amber-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <span>{primary.ctaLabel}</span>
@@ -101,7 +152,9 @@ export function ServiceShowcase({ content, onBookService }: ServiceShowcaseProps
             {secondary.map((item) => (
               <article
                 key={item.id}
-                className="group flex flex-col rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#131317]"
+                id={`service-card-${item.id}`}
+                data-service-label={item.title}
+                className="card-hover-lift group flex flex-col rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-800 hover:border-amber-500/60 bg-white dark:bg-[#131317]"
               >
                 <div className="relative aspect-[4/3] overflow-hidden bg-neutral-900">
                   <ServiceMedia item={item} />
@@ -128,7 +181,10 @@ export function ServiceShowcase({ content, onBookService }: ServiceShowcaseProps
                   <div className="mt-7 pt-4 border-t border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-4">
                     <button
                       type="button"
-                      onClick={() => onBookService(item.depositUsd)}
+                      onClick={() => {
+                        trackServiceView(item.title);
+                        onBookService(item.depositUsd);
+                      }}
                       className="inline-flex items-center gap-1.5 text-sm font-semibold text-neutral-950 dark:text-white hover:text-amber-600 dark:hover:text-amber-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <span>{item.ctaLabel}</span>

@@ -1,0 +1,132 @@
+{
+  "entities": {
+    "SiteConfig": {
+      "title": "SiteConfig",
+      "description": "Published CMS content and SEO metadata for MusicBox Productions.",
+      "type": "object",
+      "properties": {
+        "hero": { "type": "object", "description": "Hero copy, CTAs, image, and alt text." },
+        "stats": { "type": "object", "description": "4-column fact strip items below hero." },
+        "services": { "type": "array", "description": "Service pillars with deposit pricing and image alt text." },
+        "store": { "type": "object", "description": "Featured store product details, variants, and topics." },
+        "founder": { "type": "object", "description": "Founder profile bio, credits, stats, links, and portrait." },
+        "series": { "type": "object", "description": "Sound Guy: The Last Engineer series copy, episodes, and links." },
+        "gallery": { "type": "array", "description": "Gallery items with URL, category, title, and alt text." },
+        "reels": { "type": "array", "description": "Vertical MP4 video reels with poster URLs, captions, and optional links." },
+        "events": { "type": "array", "description": "Upcoming, ongoing, and past MusicBox Productions events." },
+        "clients": { "type": "array", "description": "Client logo entries." },
+        "contact": { "type": "object", "description": "Business address, phone, email, and WhatsApp message." },
+        "seo": { "type": "object", "description": "Title, meta description, keywords, canonical URL, and FAQ items." },
+        "searchMetrics": { "type": "object", "description": "Optional owner-entered Search Console impressions, clicks, average position, and date period." },
+        "tracking": { "type": "object", "description": "Optional validated pixel IDs, verification tokens, and conversion event flags." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last publish." },
+        "updatedBy": { "type": "string", "maxLength": 128, "description": "Admin UID who last published." }
+      },
+      "required": ["hero", "stats", "services", "store", "founder", "series", "gallery", "clients", "contact", "seo", "updatedAt", "updatedBy"]
+    },
+    "Inquiry": {
+      "title": "Inquiry",
+      "description": "Contact lead submitted via the public inquiry form.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "service": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["new", "contacted", "booked", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "service", "message", "status", "createdAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Store book checkout record (demo checkout log).",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "address": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "city": { "type": "string", "maxLength": 120 },
+        "country": { "type": "string", "maxLength": 80 },
+        "currency": { "type": "string", "maxLength": 10 },
+        "totalUsd": { "type": "number" },
+        "paymentMethod": { "type": "string", "maxLength": 60 },
+        "itemSummary": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "fulfilled", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "fullName", "email", "address", "currency", "totalUsd", "paymentMethod", "itemSummary", "status", "createdAt"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Production deposit hold record.",
+      "type": "object",
+      "properties": {
+        "reference": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "clientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "clientEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "eventDate": { "type": "string", "maxLength": 40 },
+        "currency": { "type": "string", "maxLength": 10 },
+        "amountUsd": { "type": "number" },
+        "paymentMethod": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["hold", "confirmed", "completed", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reference", "clientName", "clientEmail", "currency", "amountUsd", "paymentMethod", "status", "createdAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Explicit admin UID allowlist document.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "createdAt"]
+    },
+    "AnalyticsEvent": {
+      "title": "AnalyticsEvent",
+      "description": "Lightweight anonymous visitor, WhatsApp click, and service view telemetry event.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["visit", "whatsapp_click", "service_view"] },
+        "device": { "type": "string", "enum": ["mobile", "desktop"] },
+        "target": { "type": "string", "maxLength": 80 },
+        "loadMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "device", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/siteContent/{docId}": {
+      "schema": { "$ref": "#/entities/SiteConfig" },
+      "description": "Publicly readable website CMS configuration editable only by admins."
+    },
+    "/inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/Inquiry" },
+      "description": "Public write-only contact leads inbox, readable and manageable strictly by admins."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Store orders submitted by visitors, readable and manageable strictly by admins."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Production booking deposit requests, readable and manageable strictly by admins."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin role documents readable strictly by admins."
+    },
+    "/analyticsEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/AnalyticsEvent" },
+      "description": "Anonymous write-only analytics events readable strictly by admins."
+    }
+  }
+}

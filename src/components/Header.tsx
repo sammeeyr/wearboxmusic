@@ -20,19 +20,20 @@ export function Header({ content, activeSection, onBookClick }: HeaderProps) {
   }, []);
 
   const navLinks = [
-    { id: 'home', label: content.nav.home, href: '#home' },
     { id: 'services', label: content.nav.services, href: '#services' },
+    { id: 'events', label: 'Events', href: '#events' },
     { id: 'store', label: 'Store', href: '#store' },
+    { id: 'series', label: 'SoundGuyTLE', href: '#series' },
     { id: 'about', label: content.nav.about, href: '#about' },
     { id: 'contact', label: content.nav.contact, href: '#contact' },
   ];
 
   return (
     <header
-      className={`fixed top-0 inset-x-0 z-40 transition-colors duration-200 ${
+      className={`fixed top-0 inset-x-0 z-40 backdrop-blur-sm transition-colors duration-200 ${
         scrolled
-          ? 'bg-[#F7F7F5]/95 dark:bg-[#0C0C0E]/95 border-b border-neutral-200 dark:border-neutral-800/90'
-          : 'bg-[#F7F7F5]/80 dark:bg-[#0C0C0E]/75 border-b border-transparent'
+          ? 'bg-[#F7F7F5]/92 dark:bg-[#0C0C0E]/92 border-b border-neutral-200 dark:border-neutral-800/90'
+          : 'bg-[#F7F7F5]/78 dark:bg-[#0C0C0E]/72 border-b border-transparent'
       }`}
     >
       <div className="mx-auto max-w-6xl px-5 sm:px-8 h-16 flex items-center justify-between gap-8">
@@ -50,10 +51,10 @@ export function Header({ content, activeSection, onBookClick }: HeaderProps) {
           />
         </a>
 
-        {/* Zone 2: 5 concise single-line nav links */}
+        {/* Zone 2: concise single-line nav links */}
         <nav
           aria-label="Primary"
-          className="hidden md:flex items-center gap-7 text-sm font-medium"
+          className="hidden md:flex items-center gap-6 text-sm font-medium"
         >
           {navLinks.map((link) => {
             const isActive = activeSection === link.id;
@@ -103,7 +104,7 @@ export function Header({ content, activeSection, onBookClick }: HeaderProps) {
 
       {/* Compact mobile drawer */}
       {mobileOpen && (
-        <div className="md:hidden border-t border-neutral-200 dark:border-neutral-800 bg-[#F7F7F5] dark:bg-[#0C0C0E] px-5 py-4">
+        <div className="md:hidden border-t border-neutral-200 dark:border-neutral-800 bg-[#F7F7F5] dark:bg-[#0C0C0E] px-5 py-4 drawer-down-in">
           <nav aria-label="Mobile" className="flex flex-col gap-1">
             {navLinks.map((link) => (
               <a

@@ -9,11 +9,13 @@ import {
   formatCurrency,
   Language,
 } from '../data/content';
+import { SiteStoreConfig } from '../lib/siteConfig';
 
 interface StoreSectionProps {
   language: Language;
   currencyCode: CurrencyCode;
   cartCount: number;
+  storeOverride?: SiteStoreConfig;
   onAddToCart: (variant: BookVariant, quantity: number) => void;
   onBuyNow: (variant: BookVariant, quantity: number) => void;
   onOpenCart: () => void;
@@ -158,19 +160,48 @@ export function StoreSection({
   language,
   currencyCode,
   cartCount,
+  storeOverride,
   onAddToCart,
   onBuyNow,
   onOpenCart,
 }: StoreSectionProps) {
   const copy = STORE_COPY[language];
+  const variants: BookVariant[] =
+    storeOverride && storeOverride.variants.length > 0
+      ? storeOverride.variants.map((v) => ({
+          id: v.id,
+          name: v.name,
+          priceUsd: v.priceUsd,
+          note: v.note,
+        }))
+      : BOOK_VARIANTS;
+  const heading = language === 'en' && storeOverride?.title ? storeOverride.title : copy.heading;
+  const subheading =
+    language === 'en' && storeOverride?.subtitle ? storeOverride.subtitle : copy.subheading;
+  const shortIntro = storeOverride?.shortIntro ?? BOOK_PRODUCT.shortIntro;
+  const description = storeOverride?.description ?? BOOK_PRODUCT.description;
+  const quote = language === 'en' && storeOverride?.quote ? storeOverride.quote : copy.quote;
+  const coverImage = storeOverride?.coverImage ?? BOOK_PRODUCT.coverImage;
+  const coverAlt =
+    storeOverride?.coverAlt ??
+    'The Last Audio Guide You Needed First book cover by Demar Brown';
+  const flyerImage = storeOverride?.flyerImage ?? BOOK_PRODUCT.flyerImage;
+  const flyerAlt =
+    storeOverride?.flyerAlt ??
+    'Book launch flyer featuring Demar Brown and description of The Last Audio Guide You Needed First';
+  const topics =
+    language === 'en' && storeOverride && storeOverride.topics.length > 0
+      ? storeOverride.topics
+      : copy.topics;
+
   const [imageView, setImageView] = useState<'cover' | 'flyer'>('cover');
-  const [selectedVariantId, setSelectedVariantId] = useState<string>(BOOK_VARIANTS[0].id);
+  const [selectedVariantId, setSelectedVariantId] = useState<string>(variants[0].id);
   const [quantity, setQuantity] = useState<number>(1);
   const [justAdded, setJustAdded] = useState(false);
 
   const currency = CURRENCIES.find((c) => c.code === currencyCode) || CURRENCIES[0];
   const activeVariant =
-    BOOK_VARIANTS.find((v) => v.id === selectedVariantId) ?? BOOK_VARIANTS[0];
+    variants.find((v) => v.id === selectedVariantId) ?? variants[0];
 
   const handleAdd = () => {
     onAddToCart(activeVariant, quantity);
@@ -190,7 +221,7 @@ export function StoreSection({
               {copy.kicker}
             </p>
             <h2 className="mt-1.5 font-display text-3xl sm:text-4xl font-semibold tracking-tight text-neutral-950 dark:text-white leading-[1.1]">
-              {copy.heading}
+              {heading}
             </h2>
           </div>
 
@@ -214,12 +245,8 @@ export function StoreSection({
           <div className="lg:col-span-6">
             <div className="rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-[#121216] p-4 sm:p-6 flex items-center justify-center min-h-[420px]">
               <img
-                src={imageView === 'cover' ? BOOK_PRODUCT.coverImage : BOOK_PRODUCT.flyerImage}
-                alt={
-                  imageView === 'cover'
-                    ? 'The Last Audio Guide You Needed First book cover by Demar Brown'
-                    : 'Book launch flyer featuring Demar Brown and description of The Last Audio Guide You Needed First'
-                }
+                src={imageView === 'cover' ? coverImage : flyerImage}
+                alt={imageView === 'cover' ? coverAlt : flyerAlt}
                 referrerPolicy="no-referrer"
                 className="max-h-[520px] w-auto max-w-full rounded-md object-contain shadow-md"
               />
@@ -260,7 +287,7 @@ export function StoreSection({
             </div>
 
             <p className="mt-2 font-display text-lg text-neutral-700 dark:text-neutral-300 leading-snug">
-              {copy.subheading}
+              {subheading}
             </p>
 
             <div className="mt-4 flex items-baseline gap-3">
@@ -273,14 +300,14 @@ export function StoreSection({
             </div>
 
             <p className="mt-4 text-sm sm:text-[15px] leading-relaxed text-neutral-600 dark:text-neutral-400">
-              {BOOK_PRODUCT.shortIntro}
+              {shortIntro}
             </p>
             <p className="mt-3 text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
-              {BOOK_PRODUCT.description}
+              {description}
             </p>
 
             <blockquote className="mt-4 font-display text-base font-medium text-neutral-900 dark:text-neutral-100">
-              “{copy.quote}”
+              “{quote}”
             </blockquote>
 
             {/* Edition selector */}
@@ -289,8 +316,8 @@ export function StoreSection({
                 {copy.selectOption}
               </span>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                {BOOK_VARIANTS.map((variant) => {
-                  const selected = variant.id === selectedVariantId;
+                {variants.map((variant) => {
+                  const selected = variant.id === activeVariant.id;
                   return (
                     <button
                       key={variant.id}
@@ -365,7 +392,7 @@ export function StoreSection({
                 {copy.topicsTitle}
               </h3>
               <ul className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2.5 text-sm text-neutral-800 dark:text-neutral-200">
-                {copy.topics.map((topic) => (
+                {topics.map((topic) => (
                   <li key={topic}>{topic}</li>
                 ))}
               </ul>

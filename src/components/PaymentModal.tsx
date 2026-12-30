@@ -6,6 +6,8 @@ import {
   formatCurrency,
   LocalizedContent,
 } from '../data/content';
+import { submitBooking } from '../lib/siteConfig';
+import { trackConversionEvent } from '../lib/trackingPixels';
 
 type PaymentMethodId = 'card' | 'paypal' | 'wallet' | 'bank';
 
@@ -98,20 +100,38 @@ export function PaymentModal({
     setError('');
     setProcessing(true);
 
-    window.setTimeout(() => {
-      const refNum = `MBP-${String(Math.floor(100000 + Math.random() * 900000))}`;
+    const refNum = `MBP-${String(Math.floor(100000 + Math.random() * 900000))}`;
+    window.setTimeout(async () => {
+      try {
+        await submitBooking({
+          reference: refNum,
+          clientName,
+          clientEmail,
+          eventDate,
+          currency: currency.code,
+          amountUsd,
+          paymentMethod: activeMethodLabel,
+        });
+      } catch (err) {
+        console.warn('Could not save booking to Firestore:', err);
+      }
+      trackConversionEvent('depositHold', {
+        transaction_id: refNum,
+        value: Number(amountUsd.toFixed(2)),
+        currency: 'USD',
+      });
       setProcessing(false);
       setReceipt({
         reference: refNum,
         totalFormatted: formattedTotal,
         methodLabel: activeMethodLabel,
       });
-    }, 650);
+    }, 550);
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-[2px] modal-backdrop-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="payment-modal-title"
@@ -119,7 +139,7 @@ export function PaymentModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl bg-white dark:bg-[#141418] text-neutral-900 dark:text-neutral-100 border border-neutral-200 dark:border-neutral-800 shadow-2xl p-6 sm:p-8">
+      <div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl bg-white dark:bg-[#141418] text-neutral-900 dark:text-neutral-100 border border-neutral-200 dark:border-neutral-800 shadow-2xl p-6 sm:p-8 modal-panel-in">
         <div className="flex items-start justify-between gap-4 pb-5 border-b border-neutral-200 dark:border-neutral-800">
           <div>
             <h2

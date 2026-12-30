@@ -1,0 +1,144 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && (
+          request.auth.token.email == 'eloriaskincareventures@gmail.com'
+          || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidEmail(val) {
+      return val is string && val.size() >= 5 && val.size() <= 160 && val.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isValidInquiryCreate(data) {
+      return data.keys().hasAll(['name', 'email', 'service', 'message', 'status', 'createdAt'])
+        && data.keys().hasOnly(['name', 'email', 'service', 'message', 'status', 'createdAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && isValidEmail(data.email)
+        && data['service'] is string && data['service'].size() >= 1 && data['service'].size() <= 120
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 2000
+        && data.status == 'new'
+        && data.createdAt == request.time;
+    }
+
+    function isValidInquiryUpdate(data) {
+      return data.status in ['new', 'contacted', 'booked', 'archived']
+        && data.updatedAt == request.time;
+    }
+
+    function isValidOrderCreate(data) {
+      return data.keys().hasAll(['orderId', 'fullName', 'email', 'address', 'currency', 'totalUsd', 'paymentMethod', 'itemSummary', 'status', 'createdAt'])
+        && data.keys().hasOnly(['orderId', 'fullName', 'email', 'address', 'city', 'country', 'currency', 'totalUsd', 'paymentMethod', 'itemSummary', 'status', 'createdAt'])
+        && data.orderId is string && data.orderId.size() <= 40
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && isValidEmail(data.email)
+        && data.address is string && data.address.size() >= 1 && data.address.size() <= 240
+        && (!('city' in data) || (data.city is string && data.city.size() <= 120))
+        && (!('country' in data) || (data.country is string && data.country.size() <= 80))
+        && data.currency is string && data.currency.size() <= 10
+        && (data.totalUsd is int || data.totalUsd is float) && data.totalUsd >= 0 && data.totalUsd <= 100000
+        && data.paymentMethod is string && data.paymentMethod.size() <= 60
+        && data.itemSummary is string && data.itemSummary.size() <= 500
+        && data.status == 'pending'
+        && data.createdAt == request.time;
+    }
+
+    function isValidOrderUpdate(data) {
+      return data.status in ['pending', 'confirmed', 'fulfilled', 'cancelled']
+        && data.updatedAt == request.time;
+    }
+
+    function isValidBookingCreate(data) {
+      return data.keys().hasAll(['reference', 'clientName', 'clientEmail', 'currency', 'amountUsd', 'paymentMethod', 'status', 'createdAt'])
+        && data.keys().hasOnly(['reference', 'clientName', 'clientEmail', 'eventDate', 'currency', 'amountUsd', 'paymentMethod', 'status', 'createdAt'])
+        && data.reference is string && data.reference.size() <= 40
+        && data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120
+        && isValidEmail(data.clientEmail)
+        && (!('eventDate' in data) || (data.eventDate is string && data.eventDate.size() <= 40))
+        && data.currency is string && data.currency.size() <= 10
+        && (data.amountUsd is int || data.amountUsd is float) && data.amountUsd >= 25 && data.amountUsd <= 100000
+        && data.paymentMethod is string && data.paymentMethod.size() <= 60
+        && data.status == 'hold'
+        && data.createdAt == request.time;
+    }
+
+    function isValidBookingUpdate(data) {
+      return data.status in ['hold', 'confirmed', 'completed', 'cancelled']
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAnalyticsCreate(data) {
+      return data.keys().hasAll(['type', 'device', 'createdAt'])
+        && data.keys().hasOnly(['type', 'device', 'target', 'loadMs', 'createdAt'])
+        && data.type in ['visit', 'whatsapp_click', 'service_view']
+        && data.device in ['mobile', 'desktop']
+        && (!('target' in data) || (data.target is string && data.target.size() <= 80))
+        && (!('loadMs' in data) || ((data.loadMs is int || data.loadMs is float) && data.loadMs >= 0 && data.loadMs <= 60000))
+        && data.createdAt == request.time;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    match /siteContent/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidId(docId)
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if isAdmin() && isValidId(docId);
+    }
+
+    match /inquiries/{inquiryId} {
+      allow create: if isValidId(inquiryId) && isValidInquiryCreate(request.resource.data);
+      allow get, list: if isAdmin();
+      allow update: if isAdmin() && isValidId(inquiryId)
+        && isValidInquiryUpdate(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(inquiryId);
+    }
+
+    match /orders/{orderId} {
+      allow create: if isValidId(orderId) && isValidOrderCreate(request.resource.data);
+      allow get, list: if isAdmin();
+      allow update: if isAdmin() && isValidId(orderId)
+        && isValidOrderUpdate(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    match /bookings/{bookingId} {
+      allow create: if isValidId(bookingId) && isValidBookingCreate(request.resource.data);
+      allow get, list: if isAdmin();
+      allow update: if isAdmin() && isValidId(bookingId)
+        && isValidBookingUpdate(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(bookingId);
+    }
+
+    match /admins/{adminUid} {
+      allow get, list: if isAdmin();
+      allow create, delete: if isAdmin() && isValidId(adminUid);
+      allow update: if false;
+    }
+
+    match /analyticsEvents/{eventId} {
+      allow create: if isValidId(eventId) && isValidAnalyticsCreate(request.resource.data);
+      allow get, list, delete: if isAdmin();
+      allow update: if false;
+    }
+  }
+}

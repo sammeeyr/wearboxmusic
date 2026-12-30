@@ -45,3 +45,132 @@
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+@keyframes mbpPageFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes mbpHeroRise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes mbpHeroImageIn {
+  from {
+    opacity: 0.2;
+    transform: scale(1.03);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes mbpBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes mbpModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes mbpDrawerDown {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-fade-in {
+  animation: mbpPageFadeIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero-in-1 {
+  animation: mbpHeroRise 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.04s both;
+}
+
+.hero-in-2 {
+  animation: mbpHeroRise 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
+}
+
+.hero-in-3 {
+  animation: mbpHeroRise 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both;
+}
+
+.hero-image-in {
+  animation: mbpHeroImageIn 0.85s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.modal-backdrop-in {
+  animation: mbpBackdropIn 0.2s ease-out both;
+}
+
+.modal-panel-in {
+  animation: mbpModalIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.drawer-down-in {
+  animation: mbpDrawerDown 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Scroll-triggered section reveal */
+.reveal-section {
+  opacity: 0;
+  transform: translateY(20px);
+  transition:
+    opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.reveal-section.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal-section {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.card-hover-lift {
+  transition:
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.24s ease,
+    box-shadow 0.24s ease;
+}
+
+.card-hover-lift:hover {
+  transform: translateY(-2px);
+}

@@ -1,4 +1,6 @@
 import { buildWhatsAppUrl, LocalizedContent } from '../data/content';
+import { trackWhatsAppClick } from '../lib/analytics';
+import { trackConversionEvent } from '../lib/trackingPixels';
 
 interface WhatsAppFloatProps {
   content: LocalizedContent['whatsapp'];
@@ -12,6 +14,10 @@ export function WhatsAppFloat({ content }: WhatsAppFloatProps) {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
+      onClick={() => {
+        trackWhatsAppClick('floating');
+        trackConversionEvent('whatsappClick', { source: 'floating' });
+      }}
       aria-label={content.ariaLabel}
       className="group fixed bottom-5 right-5 z-40 inline-flex items-center gap-2.5 h-12 w-12 sm:w-auto sm:px-4 rounded-full bg-[#25D366] text-[#072b15] font-semibold text-xs shadow-lg shadow-black/25 hover:bg-[#20bd5a] hover:-translate-y-0.5 active:scale-95 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#25D366] focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#0C0C0E]"
     >

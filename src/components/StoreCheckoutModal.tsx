@@ -6,6 +6,8 @@ import {
   CurrencyCode,
   formatCurrency,
 } from '../data/content';
+import { submitOrder } from '../lib/siteConfig';
+import { trackConversionEvent } from '../lib/trackingPixels';
 
 export interface CartItem {
   variantId: string;
@@ -101,8 +103,30 @@ export function StoreCheckoutModal({
     setError('');
     setProcessing(true);
 
-    window.setTimeout(() => {
-      const orderId = `MBP-ORD-${String(Math.floor(10000 + Math.random() * 90000))}`;
+    const orderId = `MBP-ORD-${String(Math.floor(10000 + Math.random() * 90000))}`;
+    const itemSummary = items.map((i) => `${i.quantity}x ${i.name}`).join(', ');
+    window.setTimeout(async () => {
+      try {
+        await submitOrder({
+          orderId,
+          fullName,
+          email,
+          address,
+          city,
+          country,
+          currency: currency.code,
+          totalUsd,
+          paymentMethod: activeMethodLabel,
+          itemSummary,
+        });
+      } catch (err) {
+        console.warn('Could not save order to Firestore:', err);
+      }
+      trackConversionEvent('purchase', {
+        transaction_id: orderId,
+        value: Number(totalUsd.toFixed(2)),
+        currency: 'USD',
+      });
       setProcessing(false);
       setReceipt({
         orderId,
@@ -111,12 +135,12 @@ export function StoreCheckoutModal({
         itemCount: totalItems,
       });
       onClearCart();
-    }, 650);
+    }, 550);
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-[2px] modal-backdrop-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="store-checkout-title"
@@ -124,7 +148,7 @@ export function StoreCheckoutModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="relative w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-xl bg-white dark:bg-[#141418] text-neutral-900 dark:text-neutral-100 border border-neutral-200 dark:border-neutral-800 shadow-2xl p-6 sm:p-8">
+      <div className="relative w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-xl bg-white dark:bg-[#141418] text-neutral-900 dark:text-neutral-100 border border-neutral-200 dark:border-neutral-800 shadow-2xl p-6 sm:p-8 modal-panel-in">
         <div className="flex items-start justify-between gap-4 pb-5 border-b border-neutral-200 dark:border-neutral-800">
           <div>
             <h2

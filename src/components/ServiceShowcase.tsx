@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { LocalizedContent, ServicePillar } from '../data/content';
 import { trackServiceView } from '../lib/analytics';
 import { SiteServiceItem } from '../lib/siteConfig';
+import { SplitText } from './SplitText';
 
 interface ServiceShowcaseProps {
   content: LocalizedContent['servicesSection'];
@@ -88,9 +89,16 @@ export function ServiceShowcase({
     >
       <div className="mx-auto max-w-6xl px-5 sm:px-8">
         <div className="max-w-2xl">
-          <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-neutral-950 dark:text-white leading-[1.1]">
-            {content.heading}
-          </h2>
+          <SplitText
+            key={content.heading}
+            text={content.heading}
+            as="h2"
+            trigger="scroll"
+            delay={0.05}
+            duration={0.82}
+            stagger={0.04}
+            className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-neutral-950 dark:text-white leading-[1.1]"
+          />
           <p className="mt-4 text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
             {content.description}
           </p>
@@ -143,7 +151,7 @@ export function ServiceShowcase({
                   <ArrowUpRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                 </button>
                 <span className="font-mono text-xs tabular-nums text-neutral-500 dark:text-neutral-400 whitespace-nowrap shrink-0">
-                  ${primary.depositUsd} USD
+                  {primary.depositUsd > 0 ? `Est. deposit $${primary.depositUsd}` : 'Custom quote'}
                 </span>
               </div>
             </div>
@@ -193,7 +201,7 @@ export function ServiceShowcase({
                       <ArrowUpRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                     </button>
                     <span className="font-mono text-xs tabular-nums text-neutral-500 dark:text-neutral-400 whitespace-nowrap shrink-0">
-                      ${item.depositUsd} USD
+                      {item.depositUsd > 0 ? `Est. deposit $${item.depositUsd}` : 'Custom quote'}
                     </span>
                   </div>
                 </div>

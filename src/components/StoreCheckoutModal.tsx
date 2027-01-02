@@ -178,7 +178,7 @@ export function StoreCheckoutModal({
         </div>
 
         <p className="mt-4 text-xs leading-relaxed text-amber-800 dark:text-amber-300/90 bg-amber-500/10 border border-amber-500/25 rounded-md px-3.5 py-2.5">
-          Demo checkout — no real charges or shipments are processed here. To order directly, email Tech@wearemusicbox.com.
+          Demo checkout — no real charges or shipments are processed here. To order directly, email Tech@wearboxmusic.com.
         </p>
 
         {receipt ? (

@@ -215,11 +215,59 @@ export interface SiteEventItem {
   ctaUrl: string;
 }
 
+export interface SiteSectionVisibility {
+  hero: boolean;
+  services: boolean;
+  events: boolean;
+  store: boolean;
+  gear: boolean;
+  about: boolean;
+  founder: boolean;
+  series: boolean;
+  gallery: boolean;
+  reels: boolean;
+  clients: boolean;
+  contact: boolean;
+  whatsapp: boolean;
+}
+
+export interface SiteGearBrand {
+  name: string;
+  category: string;
+  detail: string;
+  application: string;
+}
+
+export interface SiteGearConfig {
+  kicker: string;
+  heading: string;
+  description: string;
+  spotlightTitle: string;
+  spotlightBody: string;
+  spotlightCta: string;
+  image: string;
+  imageAlt: string;
+  brands: SiteGearBrand[];
+}
+
+export interface SiteAboutConfig {
+  kicker: string;
+  heading: string;
+  body1: string;
+  body2: string;
+  quoteLine: string;
+  sectorsTitle: string;
+  sectors: string[];
+  reserveCta: string;
+}
+
 export interface SiteConfig {
   hero: SiteHeroConfig;
   stats: SiteStatsConfig;
   services: SiteServiceItem[];
   store: SiteStoreConfig;
+  gear?: SiteGearConfig;
+  about?: SiteAboutConfig;
   founder: SiteFounderConfig;
   series: SiteSeriesConfig;
   gallery: SiteGalleryItem[];
@@ -228,6 +276,7 @@ export interface SiteConfig {
   clients: SiteClientItem[];
   contact: SiteContactConfig;
   seo: SiteSeoConfig;
+  sections?: SiteSectionVisibility;
   searchMetrics?: SiteSearchMetrics;
   tracking?: SiteTrackingConfig;
 }
@@ -478,7 +527,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
       {
         question: 'How do I request a custom quote or book MusicBox Productions?',
         answer:
-          'You can request a custom quote through the contact form, message us directly on WhatsApp at (973) 885-2574, email Tech@wearemusicbox.com, or place a refundable date hold deposit directly on the website.',
+          'You can request a custom quote through the contact form, message us directly on WhatsApp at (973) 885-2574, email Tech@wearboxmusic.com, or place a refundable date hold deposit directly on the website.',
       },
       {
         question: 'What is Sound Guy: The Last Engineer (@SoundGuyTLE)?',
@@ -516,6 +565,42 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
       depositHold: true,
     },
   },
+  gear: {
+    kicker: CONTENT.en.gearSection.kicker,
+    heading: CONTENT.en.gearSection.heading,
+    description: CONTENT.en.gearSection.description,
+    spotlightTitle: CONTENT.en.gearSection.spotlightTitle,
+    spotlightBody: CONTENT.en.gearSection.spotlightBody,
+    spotlightCta: CONTENT.en.gearSection.spotlightCta,
+    image: MEDIA_ASSETS.gear,
+    imageAlt: 'Midas PRO9 digital live audio console from MusicBox Productions',
+    brands: CONTENT.en.gearSection.brands.map((b) => ({ ...b })),
+  },
+  about: {
+    kicker: CONTENT.en.aboutSection.kicker,
+    heading: CONTENT.en.aboutSection.heading,
+    body1: CONTENT.en.aboutSection.body1,
+    body2: CONTENT.en.aboutSection.body2,
+    quoteLine: CONTENT.en.aboutSection.quoteLine,
+    sectorsTitle: CONTENT.en.aboutSection.sectorsTitle,
+    sectors: [...CONTENT.en.aboutSection.sectors],
+    reserveCta: CONTENT.en.aboutSection.reserveCta,
+  },
+  sections: {
+    hero: true,
+    services: true,
+    events: true,
+    store: true,
+    gear: true,
+    about: true,
+    founder: true,
+    series: true,
+    gallery: true,
+    reels: true,
+    clients: true,
+    contact: true,
+    whatsapp: true,
+  },
 };
 
 function makeId(prefix: string): string {
@@ -541,6 +626,22 @@ export async function loadPublishedSiteConfig(): Promise<SiteConfig | null> {
           ? data.services
           : DEFAULT_SITE_CONFIG.services,
       store: { ...DEFAULT_SITE_CONFIG.store, ...data.store },
+      gear: {
+        ...DEFAULT_SITE_CONFIG.gear!,
+        ...(data.gear ?? {}),
+        brands:
+          Array.isArray(data.gear?.brands) && data.gear.brands.length > 0
+            ? data.gear.brands
+            : DEFAULT_SITE_CONFIG.gear!.brands,
+      },
+      about: {
+        ...DEFAULT_SITE_CONFIG.about!,
+        ...(data.about ?? {}),
+        sectors:
+          Array.isArray(data.about?.sectors) && data.about.sectors.length > 0
+            ? data.about.sectors
+            : DEFAULT_SITE_CONFIG.about!.sectors,
+      },
       founder: { ...DEFAULT_SITE_CONFIG.founder, ...data.founder },
       series: { ...DEFAULT_SITE_CONFIG.series, ...data.series },
       gallery:
@@ -561,6 +662,10 @@ export async function loadPublishedSiteConfig(): Promise<SiteConfig | null> {
           : DEFAULT_SITE_CONFIG.clients,
       contact: { ...DEFAULT_SITE_CONFIG.contact, ...data.contact },
       seo: { ...DEFAULT_SITE_CONFIG.seo, ...data.seo },
+      sections: {
+        ...DEFAULT_SITE_CONFIG.sections!,
+        ...(data.sections ?? {}),
+      },
       searchMetrics: {
         ...DEFAULT_SITE_CONFIG.searchMetrics!,
         ...(data.searchMetrics ?? {}),
@@ -609,6 +714,8 @@ export async function saveSiteConfig(config: SiteConfig, adminUid: string): Prom
       stats: config.stats,
       services: config.services,
       store: config.store,
+      gear: config.gear ?? DEFAULT_SITE_CONFIG.gear,
+      about: config.about ?? DEFAULT_SITE_CONFIG.about,
       founder: config.founder,
       series: config.series,
       gallery: config.gallery,
@@ -617,6 +724,7 @@ export async function saveSiteConfig(config: SiteConfig, adminUid: string): Prom
       clients: config.clients,
       contact: config.contact,
       seo: config.seo,
+      sections: config.sections ?? DEFAULT_SITE_CONFIG.sections,
       searchMetrics: config.searchMetrics ?? DEFAULT_SITE_CONFIG.searchMetrics,
       tracking: config.tracking ?? DEFAULT_SITE_CONFIG.tracking,
     });

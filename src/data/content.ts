@@ -24,8 +24,8 @@ export const CONTACT_INFO = {
   address: '470 Grove Street, Irvington, NJ',
   phoneDisplay: '(973) 885-2574',
   phoneRaw: '19738852574',
-  email: 'Tech@wearemusicbox.com',
-  website: 'https://www.wearemusicbox.com',
+  email: 'Tech@wearboxmusic.com',
+  website: 'https://www.wearboxmusic.com',
   yearsExperience: '15+',
 } as const;
 
@@ -566,7 +566,7 @@ export const CONTENT: Record<Language, LocalizedContent> = {
       whatsappAltLabel: 'Chat on WhatsApp',
       successTitle: 'Inquiry recorded for follow-up',
       successBody:
-        'Thank you for reaching out to MusicBox Productions. You can also message our crew immediately on WhatsApp or email Tech@wearemusicbox.com.',
+        'Thank you for reaching out to MusicBox Productions. You can also message our crew immediately on WhatsApp or email Tech@wearboxmusic.com.',
       resetForm: 'Send another inquiry',
       validationError: 'Please enter your name, a valid email address, and brief project details.',
     },
@@ -574,7 +574,7 @@ export const CONTENT: Record<Language, LocalizedContent> = {
       modalTitle: 'Reserve Date or Retainer',
       modalSubtitle: 'Booking deposit & retainer payment.',
       prototypeNotice:
-        'Client prototype checkout — itemized project pricing on wearemusicbox.com is custom-quoted per scope. No real card charges are processed here.',
+        'Client prototype checkout — itemized project pricing on wearboxmusic.com is custom-quoted per scope. No real card charges are processed here.',
       stepRetainer: '1. Select retainer or deposit',
       stepMethod: '2. Choose payment method',
       customAmountLabel: 'Custom USD deposit',
@@ -595,7 +595,7 @@ export const CONTENT: Record<Language, LocalizedContent> = {
       payNowPrefix: 'Complete Deposit',
       processing: 'Confirming payment...',
       successTitle: 'Deposit Hold Confirmed',
-      successSubtitle: 'Prototype receipt generated. Our team at Tech@wearemusicbox.com will confirm final production scope and balance.',
+      successSubtitle: 'Prototype receipt generated. Our team at Tech@wearboxmusic.com will confirm final production scope and balance.',
       receiptRef: 'Reference',
       receiptMethod: 'Method',
       receiptTotal: 'Amount Held',
@@ -828,7 +828,7 @@ export const CONTENT: Record<Language, LocalizedContent> = {
       whatsappAltLabel: 'Chatear por WhatsApp',
       successTitle: 'Consulta registrada',
       successBody:
-        'Gracias por contactar a MusicBox Productions. También puedes escribirnos al instante por WhatsApp o a Tech@wearemusicbox.com.',
+        'Gracias por contactar a MusicBox Productions. También puedes escribirnos al instante por WhatsApp o a Tech@wearboxmusic.com.',
       resetForm: 'Enviar otra consulta',
       validationError: 'Por favor ingresa tu nombre, correo válido y detalles del proyecto.',
     },
@@ -836,7 +836,7 @@ export const CONTENT: Record<Language, LocalizedContent> = {
       modalTitle: 'Apartar Fecha o Anticipo',
       modalSubtitle: 'Pago de depósito y reserva.',
       prototypeNotice:
-        'Prototipo de checkout — los precios finales en wearemusicbox.com se cotizan según el alcance. No se realizan cargos reales.',
+        'Prototipo de checkout — los precios finales en wearboxmusic.com se cotizan según el alcance. No se realizan cargos reales.',
       stepRetainer: '1. Selecciona el anticipo',
       stepMethod: '2. Elige método de pago',
       customAmountLabel: 'Monto personalizado (USD)',
@@ -857,7 +857,7 @@ export const CONTENT: Record<Language, LocalizedContent> = {
       payNowPrefix: 'Completar Depósito',
       processing: 'Confirmando pago...',
       successTitle: 'Reserva Confirmada',
-      successSubtitle: 'Comprobante de prototipo generado. Nuestro equipo en Tech@wearemusicbox.com confirmará el alcance final.',
+      successSubtitle: 'Comprobante de prototipo generado. Nuestro equipo en Tech@wearboxmusic.com confirmará el alcance final.',
       receiptRef: 'Referencia',
       receiptMethod: 'Método',
       receiptTotal: 'Monto apartado',
@@ -1090,7 +1090,7 @@ export const CONTENT: Record<Language, LocalizedContent> = {
       whatsappAltLabel: 'WhatsApp',
       successTitle: 'Demande enregistrée',
       successBody:
-        'Merci d’avoir contacté MusicBox Productions. Vous pouvez aussi écrire sur WhatsApp ou à Tech@wearemusicbox.com.',
+        'Merci d’avoir contacté MusicBox Productions. Vous pouvez aussi écrire sur WhatsApp ou à Tech@wearboxmusic.com.',
       resetForm: 'Nouvelle demande',
       validationError: 'Veuillez saisir votre nom, un email valide et les détails du projet.',
     },
@@ -1098,7 +1098,7 @@ export const CONTENT: Record<Language, LocalizedContent> = {
       modalTitle: 'Réserver une date ou un acompte',
       modalSubtitle: 'Paiement d’acompte et de réservation.',
       prototypeNotice:
-        'Prototype client — les tarifs sur wearemusicbox.com sont établis sur devis. Aucun paiement réel n’est effectué.',
+        'Prototype client — les tarifs sur wearboxmusic.com sont établis sur devis. Aucun paiement réel n’est effectué.',
       stepRetainer: '1. Choisir un acompte',
       stepMethod: '2. Moyen de paiement',
       customAmountLabel: 'Montant libre (USD)',
@@ -1119,7 +1119,7 @@ export const CONTENT: Record<Language, LocalizedContent> = {
       payNowPrefix: 'Valider l’acompte',
       processing: 'Validation en cours...',
       successTitle: 'Acompte confirmé',
-      successSubtitle: 'Reçu de prototype généré. Tech@wearemusicbox.com confirmera le devis définitif.',
+      successSubtitle: 'Reçu de prototype généré. Tech@wearboxmusic.com confirmera le devis définitif.',
       receiptRef: 'Référence',
       receiptMethod: 'Méthode',
       receiptTotal: 'Montant réservé',
@@ -1352,7 +1352,7 @@ export const CONTENT: Record<Language, LocalizedContent> = {
       whatsappAltLabel: 'WhatsApp',
       successTitle: 'Solicitação registrada',
       successBody:
-        'Obrigado por entrar em contato com a MusicBox Productions. Você também pode chamar no WhatsApp ou enviar para Tech@wearemusicbox.com.',
+        'Obrigado por entrar em contato com a MusicBox Productions. Você também pode chamar no WhatsApp ou enviar para Tech@wearboxmusic.com.',
       resetForm: 'Enviar outra mensagem',
       validationError: 'Informe seu nome, um email válido e os detalhes do projeto.',
     },
@@ -1360,7 +1360,7 @@ export const CONTENT: Record<Language, LocalizedContent> = {
       modalTitle: 'Reservar Data ou Sinal',
       modalSubtitle: 'Pagamento de depósito e reserva.',
       prototypeNotice:
-        'Protótipo de checkout — os valores em wearemusicbox.com são orçados sob medida. Nenhuma cobrança real é feita.',
+        'Protótipo de checkout — os valores em wearboxmusic.com são orçados sob medida. Nenhuma cobrança real é feita.',
       stepRetainer: '1. Escolha o depósito',
       stepMethod: '2. Método de pagamento',
       customAmountLabel: 'Valor livre (USD)',
@@ -1381,7 +1381,7 @@ export const CONTENT: Record<Language, LocalizedContent> = {
       payNowPrefix: 'Concluir Depósito',
       processing: 'Confirmando...',
       successTitle: 'Reserva Confirmada',
-      successSubtitle: 'Comprovante de protótipo gerado. Tech@wearemusicbox.com confirmará o escopo final.',
+      successSubtitle: 'Comprovante de protótipo gerado. Tech@wearboxmusic.com confirmará o escopo final.',
       receiptRef: 'Referência',
       receiptMethod: 'Método',
       receiptTotal: 'Valor reservado',

@@ -1,3 +1,5 @@
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_HERO_MEDIA,
@@ -6,6 +8,8 @@ import {
   normalizeHeroMedia,
   parseHeroVideoSource,
 } from '../lib/heroMedia';
+
+gsap.registerPlugin(ScrollTrigger);
 
 interface HeroMediaStageProps {
   image: string;
@@ -38,26 +42,28 @@ export function HeroMediaStage({
   }, [settings.loopImages, image]);
 
   const [activeSlide, setActiveSlide] = useState(0);
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const parallaxRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (interactivePreview) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    let rafId = 0;
-    const onScroll = () => {
-      if (rafId) return;
-      rafId = window.requestAnimationFrame(() => {
-        rafId = 0;
-        const el = parallaxRef.current;
-        if (!el) return;
-        const y = Math.min(window.scrollY, 900);
-        el.style.transform = `translate3d(0, ${(y * 0.08).toFixed(1)}px, 0)`;
+    if (interactivePreview || !stageRef.current || !parallaxRef.current) return;
+
+    const mm = gsap.matchMedia();
+    mm.add('(prefers-reduced-motion: no-preference)', () => {
+      gsap.to(parallaxRef.current, {
+        yPercent: 7,
+        ease: 'none',
+        scrollTrigger: {
+          trigger: stageRef.current,
+          start: 'top top',
+          end: 'bottom top',
+          scrub: true,
+        },
       });
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
+    });
+
     return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
-      window.removeEventListener('scroll', onScroll);
+      mm.revert();
     };
   }, [interactivePreview]);
 
@@ -100,6 +106,7 @@ export function HeroMediaStage({
 
   return (
     <div
+      ref={stageRef}
       className={`relative overflow-hidden bg-neutral-950 select-none ${className}`}
       style={motionVars}
     >

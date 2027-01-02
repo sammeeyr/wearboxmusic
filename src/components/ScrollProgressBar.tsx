@@ -1,31 +1,36 @@
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useEffect, useRef } from 'react';
+
+gsap.registerPlugin(ScrollTrigger);
 
 export function ScrollProgressBar() {
   const barRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    let rafId = 0;
-    const update = () => {
-      rafId = 0;
-      const el = barRef.current;
-      if (!el) return;
-      const doc = document.documentElement;
-      const maxScroll = Math.max(doc.scrollHeight - window.innerHeight, 1);
-      const ratio = Math.min(1, Math.max(0, window.scrollY / maxScroll));
-      el.style.transform = `scaleX(${ratio})`;
-    };
+    const el = barRef.current;
+    if (!el) return;
 
-    const onScroll = () => {
-      if (!rafId) rafId = window.requestAnimationFrame(update);
-    };
+    const mm = gsap.matchMedia();
+    mm.add('(prefers-reduced-motion: no-preference)', () => {
+      gsap.fromTo(
+        el,
+        { scaleX: 0 },
+        {
+          scaleX: 1,
+          ease: 'none',
+          scrollTrigger: {
+            trigger: document.documentElement,
+            start: 'top top',
+            end: 'bottom bottom',
+            scrub: 0.15,
+          },
+        },
+      );
+    });
 
-    update();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll, { passive: true });
     return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
+      mm.revert();
     };
   }, []);
 

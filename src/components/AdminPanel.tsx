@@ -7,10 +7,12 @@ import {
   Check,
   ChevronRight,
   ExternalLink,
+  Eye,
   Film,
   Globe,
   Image as ImageIcon,
   Inbox,
+  Layers,
   LayoutDashboard,
   LogOut,
   PanelLeft,
@@ -34,9 +36,11 @@ import {
 import { auth, BOOTSTRAPPED_ADMIN_EMAIL, googleProvider } from '../lib/firebase';
 import { AnalyticsKanbanBoard } from './AnalyticsKanbanBoard';
 import { EventsReelsAdminPage } from './EventsReelsAdminPage';
+import { GearAboutAdminPage } from './GearAboutAdminPage';
 import { HeroMediaEditor } from './HeroMediaEditor';
 import { MediaUploadField } from './MediaUploadField';
 import { PixelsSettingsPage } from './PixelsSettingsPage';
+import { SectionsManagerPage } from './SectionsManagerPage';
 import {
   BookingRecord,
   DEFAULT_SITE_CONFIG,
@@ -57,10 +61,12 @@ import {
 
 type AdminTab =
   | 'overview'
+  | 'sections'
   | 'hero'
   | 'services'
   | 'events'
   | 'store'
+  | 'gearAbout'
   | 'founder'
   | 'series'
   | 'gallery'
@@ -77,10 +83,12 @@ interface AdminPanelProps {
 
 const NAV_ITEMS: { id: AdminTab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'sections', label: 'Sections & Visibility', icon: Eye },
   { id: 'hero', label: 'Hero & Stats', icon: Type },
   { id: 'services', label: 'Services', icon: Briefcase },
   { id: 'events', label: 'Events & Reels', icon: CalendarDays },
   { id: 'store', label: 'Store', icon: BookOpen },
+  { id: 'gearAbout', label: 'Gear & About', icon: Layers },
   { id: 'founder', label: 'Founder', icon: UserIcon },
   { id: 'series', label: 'SoundGuyTLE', icon: Film },
   { id: 'gallery', label: 'Gallery & Clients', icon: ImageIcon },
@@ -1709,6 +1717,24 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
               reels={draft.reels ?? DEFAULT_SITE_CONFIG.reels ?? []}
               onEventsChange={(next) => setDraft({ ...draft, events: next })}
               onReelsChange={(next) => setDraft({ ...draft, reels: next })}
+            />
+          )}
+
+          {/* SECTIONS & VISIBILITY */}
+          {tab === 'sections' && (
+            <SectionsManagerPage
+              sections={draft.sections ?? DEFAULT_SITE_CONFIG.sections!}
+              onChange={(next) => setDraft({ ...draft, sections: next })}
+            />
+          )}
+
+          {/* GEAR & ABOUT */}
+          {tab === 'gearAbout' && (
+            <GearAboutAdminPage
+              gear={draft.gear ?? DEFAULT_SITE_CONFIG.gear!}
+              about={draft.about ?? DEFAULT_SITE_CONFIG.about!}
+              onGearChange={(next) => setDraft({ ...draft, gear: next })}
+              onAboutChange={(next) => setDraft({ ...draft, about: next })}
             />
           )}
 

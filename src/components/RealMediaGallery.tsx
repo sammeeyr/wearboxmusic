@@ -28,6 +28,9 @@ interface RealMediaGalleryProps {
   galleryOverride?: SiteGalleryItem[];
   reelsOverride?: SiteReelItem[];
   clientsOverride?: SiteClientItem[];
+  showGallery?: boolean;
+  showReels?: boolean;
+  showClients?: boolean;
 }
 
 const LABELS: Record<
@@ -85,6 +88,9 @@ export function RealMediaGallery({
   galleryOverride,
   reelsOverride,
   clientsOverride,
+  showGallery = true,
+  showReels = true,
+  showClients = true,
 }: RealMediaGalleryProps) {
   const labels = LABELS[language];
   const [filter, setFilter] = useState<string>('All');
@@ -213,13 +219,16 @@ export function RealMediaGallery({
 
   const activeItem = activeIdx !== null ? filteredItems[activeIdx] : null;
 
+  if (!showClients && !showReels && !showGallery) return null;
+
   return (
     <section
       id="gallery"
       className="scroll-mt-20 py-20 sm:py-24 border-t border-neutral-200 dark:border-neutral-800/80"
     >
       <div className="mx-auto max-w-6xl px-5 sm:px-8">
-        {/* Real Client Logos from wearemusicbox.com/clients */}
+        {/* Real Client Logos from wearboxmusic.com/clients */}
+        {showClients && (
         <div>
           <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
             {labels.clientsKicker}
@@ -246,10 +255,11 @@ export function RealMediaGallery({
             ))}
           </div>
         </div>
+        )}
 
         {/* Reels Showcase */}
-        {reelsSource.length > 0 && (
-          <div className="mt-20">
+        {showReels && reelsSource.length > 0 && (
+          <div className={showClients ? 'mt-20' : ''}>
             <div className="flex items-end justify-between gap-4">
               <div>
                 <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
@@ -308,7 +318,8 @@ export function RealMediaGallery({
         )}
 
         {/* Real Project & Equipment Gallery */}
-        <div className="mt-20">
+        {showGallery && (
+        <div className={showClients || (showReels && reelsSource.length > 0) ? 'mt-20' : ''}>
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
             <div className="max-w-2xl">
               <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
@@ -380,6 +391,7 @@ export function RealMediaGallery({
             ))}
           </div>
         </div>
+        )}
       </div>
 
       {/* Full-Resolution Lightbox Modal (portaled to body so parent transforms never trap fixed positioning) */}

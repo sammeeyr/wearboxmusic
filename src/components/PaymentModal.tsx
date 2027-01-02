@@ -45,13 +45,18 @@ export function PaymentModal({
 
   useEffect(() => {
     if (!open) return;
-    const match = content.options.find((opt) => opt.amountUsd === initialAmountUsd);
-    if (match) {
-      setSelectedId(match.id);
-      setCustomAmount('');
-    } else {
+    if (!initialAmountUsd || initialAmountUsd <= 0) {
       setSelectedId('custom');
-      setCustomAmount(String(initialAmountUsd));
+      setCustomAmount('500');
+    } else {
+      const match = content.options.find((opt) => opt.amountUsd === initialAmountUsd);
+      if (match) {
+        setSelectedId(match.id);
+        setCustomAmount('');
+      } else {
+        setSelectedId('custom');
+        setCustomAmount(String(initialAmountUsd));
+      }
     }
     setError('');
     setTermsAccepted(false);
@@ -86,8 +91,11 @@ export function PaymentModal({
     { id: 'bank', label: content.methodBank, icon: Landmark },
   ];
 
-  const activeMethodLabel =
-    methodOptions.find((m) => m.id === method)?.label ?? content.methodCard;
+  const activeMethodLabel = (
+    selectedId === 'custom'
+      ? `Custom Offer · ${methodOptions.find((m) => m.id === method)?.label ?? content.methodCard}`
+      : methodOptions.find((m) => m.id === method)?.label ?? content.methodCard
+  ).slice(0, 60);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -169,7 +177,7 @@ export function PaymentModal({
         </div>
 
         <p className="mt-4 text-xs leading-relaxed text-amber-800 dark:text-amber-300/90 bg-amber-500/10 border border-amber-500/25 rounded-md px-3.5 py-2.5">
-          {content.prototypeNotice}
+          Reference estimates only — MusicBox Productions prices projects by custom quote (no fixed rates are published on wearboxmusic.com). Choose a suggested deposit hold or submit your own custom budget offer below. {content.prototypeNotice}
         </p>
 
         {receipt ? (
@@ -264,22 +272,48 @@ export function PaymentModal({
                 })}
               </div>
 
-              <div className="mt-3 flex items-center gap-3">
-                <label className="text-xs text-neutral-600 dark:text-neutral-400 whitespace-nowrap">
-                  {content.customAmountLabel}
-                </label>
-                <input
-                  type="number"
-                  min={25}
-                  step={25}
-                  placeholder="e.g. 1200"
-                  value={customAmount}
-                  onChange={(e) => {
-                    setCustomAmount(e.target.value);
-                    setSelectedId('custom');
-                  }}
-                  className="w-36 rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#1b1b21] px-3 py-1.5 text-sm font-mono tabular-nums text-neutral-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
-                />
+              <div className="mt-3 rounded-lg border p-3.5 transition-colors border-neutral-200 dark:border-neutral-800 bg-neutral-50/70 dark:bg-[#191920]">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedId('custom')}
+                      className="text-left text-xs font-semibold text-neutral-950 dark:text-white cursor-pointer"
+                    >
+                      Submit a custom budget offer (USD)
+                    </button>
+                    <p className="mt-0.5 text-xs text-neutral-600 dark:text-neutral-400">
+                      Propose any budget or deposit hold ($25 – $100,000 USD) and we&apos;ll confirm a tailored quote.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-mono text-neutral-500">$</span>
+                    <input
+                      type="number"
+                      aria-label="Custom budget offer in USD"
+                      min={25}
+                      max={100000}
+                      step={25}
+                      placeholder="e.g. 1200"
+                      value={customAmount}
+                      onFocus={() => setSelectedId('custom')}
+                      onChange={(e) => {
+                        setCustomAmount(e.target.value);
+                        setSelectedId('custom');
+                      }}
+                      className={`w-36 rounded-md border px-3 py-1.5 text-sm font-mono tabular-nums text-neutral-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
+                        selectedId === 'custom'
+                          ? 'border-amber-500 bg-white dark:bg-[#141418]'
+                          : 'border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#1b1b21]'
+                      }`}
+                    />
+                  </div>
+                </div>
+                {selectedId === 'custom' && amountUsd >= 25 && (
+                  <p className="mt-2 text-xs font-mono text-amber-700 dark:text-amber-400 tabular-nums">
+                    Offer preview: {formattedTotal} ({currency.code}) · Final billing confirmed in USD
+                  </p>
+                )}
               </div>
             </div>
 

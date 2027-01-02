@@ -1,5 +1,6 @@
 import { ShoppingBag } from 'lucide-react';
 import { useState } from 'react';
+import { SplitText } from './SplitText';
 import {
   BOOK_PRODUCT,
   BOOK_VARIANTS,
@@ -220,9 +221,16 @@ export function StoreSection({
             <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
               {copy.kicker}
             </p>
-            <h2 className="mt-1.5 font-display text-3xl sm:text-4xl font-semibold tracking-tight text-neutral-950 dark:text-white leading-[1.1]">
-              {heading}
-            </h2>
+            <SplitText
+              key={heading}
+              text={heading}
+              as="h2"
+              trigger="scroll"
+              delay={0.05}
+              duration={0.82}
+              stagger={0.04}
+              className="mt-1.5 font-display text-3xl sm:text-4xl font-semibold tracking-tight text-neutral-950 dark:text-white leading-[1.1]"
+            />
           </div>
 
           {cartCount > 0 && (

@@ -1,14 +1,38 @@
-import { Menu, X } from 'lucide-react';
+import { Globe, Menu, Moon, Sun, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { CONTACT_INFO, LocalizedContent, MEDIA_ASSETS } from '../data/content';
+import { CONTACT_INFO, Language, LocalizedContent, MEDIA_ASSETS } from '../data/content';
+import { SiteSectionVisibility } from '../lib/siteConfig';
+
+const LANGUAGE_OPTIONS: { code: Language; label: string }[] = [
+  { code: 'en', label: 'EN' },
+  { code: 'es', label: 'ES' },
+  { code: 'fr', label: 'FR' },
+  { code: 'pt', label: 'PT' },
+];
 
 interface HeaderProps {
   content: LocalizedContent;
   activeSection: string;
   onBookClick: () => void;
+  onMobileMenuChange?: (open: boolean) => void;
+  darkMode: boolean;
+  onToggleDarkMode: () => void;
+  language: Language;
+  onLanguageChange: (lang: Language) => void;
+  sections?: SiteSectionVisibility;
 }
 
-export function Header({ content, activeSection, onBookClick }: HeaderProps) {
+export function Header({
+  content,
+  activeSection,
+  onBookClick,
+  onMobileMenuChange,
+  darkMode,
+  onToggleDarkMode,
+  language,
+  onLanguageChange,
+  sections,
+}: HeaderProps) {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -19,14 +43,30 @@ export function Header({ content, activeSection, onBookClick }: HeaderProps) {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  useEffect(() => {
+    onMobileMenuChange?.(mobileOpen);
+    if (!mobileOpen) return;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileOpen, onMobileMenuChange]);
+
   const navLinks = [
-    { id: 'services', label: content.nav.services, href: '#services' },
-    { id: 'events', label: 'Events', href: '#events' },
-    { id: 'store', label: 'Store', href: '#store' },
-    { id: 'series', label: 'SoundGuyTLE', href: '#series' },
-    { id: 'about', label: content.nav.about, href: '#about' },
-    { id: 'contact', label: content.nav.contact, href: '#contact' },
-  ];
+    { id: 'services', label: content.nav.services, href: '#services', visible: sections?.services !== false },
+    { id: 'events', label: 'Events', href: '#events', visible: sections?.events !== false },
+    { id: 'store', label: 'Store', href: '#store', visible: sections?.store !== false },
+    { id: 'series', label: 'SoundGuyTLE', href: '#series', visible: sections?.series !== false },
+    { id: 'about', label: content.nav.about, href: '#about', visible: sections?.about !== false },
+    { id: 'contact', label: content.nav.contact, href: '#contact', visible: sections?.contact !== false },
+  ].filter((link) => link.visible);
 
   return (
     <header
@@ -80,8 +120,38 @@ export function Header({ content, activeSection, onBookClick }: HeaderProps) {
           })}
         </nav>
 
-        {/* Zone 3: 1 primary action + mobile trigger */}
-        <div className="flex items-center gap-3 shrink-0">
+        {/* Zone 3: Theme toggle, language, primary CTA & mobile trigger */}
+        <div className="flex items-center gap-2 shrink-0">
+          <label className="hidden lg:inline-flex items-center gap-1 px-2 py-1.5 rounded-md text-xs font-mono text-neutral-700 dark:text-neutral-300 hover:bg-neutral-200/60 dark:hover:bg-neutral-800/80 transition-colors cursor-pointer">
+            <Globe className="h-3.5 w-3.5 text-neutral-500 dark:text-neutral-400 shrink-0" />
+            <select
+              aria-label="Language"
+              value={language}
+              onChange={(e) => onLanguageChange(e.target.value as Language)}
+              className="bg-transparent font-medium cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded"
+            >
+              {LANGUAGE_OPTIONS.map((item) => (
+                <option
+                  key={item.code}
+                  value={item.code}
+                  className="bg-white dark:bg-[#151519] text-neutral-900 dark:text-neutral-100"
+                >
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <button
+            type="button"
+            onClick={onToggleDarkMode}
+            aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={darkMode ? 'Light mode' : 'Dark mode'}
+            className="inline-flex items-center justify-center h-9 w-9 rounded-md border border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-200/70 dark:hover:bg-neutral-800 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+          >
+            {darkMode ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
+          </button>
+
           <button
             type="button"
             onClick={onBookClick}
@@ -95,7 +165,7 @@ export function Header({ content, activeSection, onBookClick }: HeaderProps) {
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileOpen}
-            className="md:hidden inline-flex items-center justify-center h-10 w-10 rounded-md text-neutral-800 dark:text-neutral-200 hover:bg-neutral-200/60 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+            className="md:hidden inline-flex items-center justify-center h-9 w-9 rounded-md text-neutral-800 dark:text-neutral-200 hover:bg-neutral-200/60 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
@@ -104,7 +174,10 @@ export function Header({ content, activeSection, onBookClick }: HeaderProps) {
 
       {/* Compact mobile drawer */}
       {mobileOpen && (
-        <div className="md:hidden border-t border-neutral-200 dark:border-neutral-800 bg-[#F7F7F5] dark:bg-[#0C0C0E] px-5 py-4 drawer-down-in">
+        <div
+          data-lenis-prevent
+          className="md:hidden border-t border-neutral-200 dark:border-neutral-800 bg-[#F7F7F5] dark:bg-[#0C0C0E] px-5 py-4 drawer-down-in max-h-[calc(100svh-4rem)] overflow-y-auto"
+        >
           <nav aria-label="Mobile" className="flex flex-col gap-1">
             {navLinks.map((link) => (
               <a
@@ -130,6 +203,25 @@ export function Header({ content, activeSection, onBookClick }: HeaderProps) {
             >
               {content.nav.bookCta}
             </button>
+            <div className="mt-3 pt-3 border-t border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-3 px-2 text-xs">
+              <div className="inline-flex items-center gap-2">
+                <Globe className="h-3.5 w-3.5 text-neutral-500 dark:text-neutral-400" />
+                {LANGUAGE_OPTIONS.map((item) => (
+                  <button
+                    key={item.code}
+                    type="button"
+                    onClick={() => onLanguageChange(item.code)}
+                    className={`font-mono px-1.5 py-0.5 rounded transition-colors cursor-pointer ${
+                      language === item.code
+                        ? 'text-amber-700 dark:text-amber-400 font-semibold bg-amber-500/10'
+                        : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-white'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </nav>
         </div>
       )}

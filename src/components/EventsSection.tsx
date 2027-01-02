@@ -1,6 +1,7 @@
 import { ArrowUpRight, Calendar, MapPin } from 'lucide-react';
 import { useState } from 'react';
 import { DEFAULT_SITE_CONFIG, SiteEventItem } from '../lib/siteConfig';
+import { SplitText } from './SplitText';
 
 interface EventsSectionProps {
   eventsOverride?: SiteEventItem[];
@@ -41,9 +42,15 @@ export function EventsSection({ eventsOverride, onBookEvent }: EventsSectionProp
             <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
               Events
             </p>
-            <h2 className="mt-1.5 font-display text-3xl sm:text-4xl font-semibold tracking-tight text-neutral-950 dark:text-white leading-[1.1]">
-              Upcoming bookings, releases &amp; live productions.
-            </h2>
+            <SplitText
+              text="Upcoming bookings, releases & live productions."
+              as="h2"
+              trigger="scroll"
+              delay={0.05}
+              duration={0.82}
+              stagger={0.04}
+              className="mt-1.5 font-display text-3xl sm:text-4xl font-semibold tracking-tight text-neutral-950 dark:text-white leading-[1.1]"
+            />
           </div>
 
           <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-neutral-200/70 dark:bg-[#16161b] shrink-0">

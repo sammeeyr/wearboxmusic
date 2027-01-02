@@ -1,4 +1,4 @@
-import { Globe, Moon, Sun } from 'lucide-react';
+import { Moon, Sun } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { AdminPanel } from './components/AdminPanel';
 import { ContactSection } from './components/ContactSection';
@@ -9,14 +9,17 @@ import { GearAndAbout } from './components/GearAndAbout';
 import { Header } from './components/Header';
 import { HeroMediaStage } from './components/HeroMediaStage';
 import { LegalModal, LegalTab } from './components/LegalModal';
+import { Magnet } from './components/Magnet';
 import { PaymentModal } from './components/PaymentModal';
 import { RealMediaGallery } from './components/RealMediaGallery';
 import { ScrollProgressBar } from './components/ScrollProgressBar';
 import { ServiceShowcase } from './components/ServiceShowcase';
 import { SeriesSection } from './components/SeriesSection';
+import { SplitText } from './components/SplitText';
 import { CartItem, StoreCheckoutModal } from './components/StoreCheckoutModal';
 import { StoreSection } from './components/StoreSection';
 import { WhatsAppFloat } from './components/WhatsAppFloat';
+import { useSmoothMotion } from './lib/useSmoothMotion';
 import {
   BookVariant,
   CONTACT_INFO,
@@ -97,6 +100,12 @@ export default function App() {
   );
   const [legalOpen, setLegalOpen] = useState<boolean>(false);
   const [legalTab, setLegalTab] = useState<LegalTab>('privacy');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
+
+  useSmoothMotion({
+    enabled: !adminMode,
+    paused: paymentOpen || storeModalOpen || legalOpen || mobileMenuOpen,
+  });
 
   const t = CONTENT[language];
 
@@ -168,7 +177,7 @@ export default function App() {
       '@graph': [
         {
           '@type': 'LocalBusiness',
-          '@id': 'https://www.wearemusicbox.com/#organization',
+          '@id': 'https://www.wearboxmusic.com/#organization',
           name: CONTACT_INFO.company,
           description: siteConfig.seo.description,
           url: CONTACT_INFO.website,
@@ -289,32 +298,6 @@ export default function App() {
     return () => observer.disconnect();
   }, [adminMode]);
 
-  // Smooth scroll-triggered reveal for below-the-fold sections
-  useEffect(() => {
-    if (adminMode) return;
-    const sections = Array.from(
-      document.querySelectorAll<HTMLElement>('main > section:not(#home)'),
-    );
-    if (sections.length === 0) return;
-
-    sections.forEach((sec) => sec.classList.add('reveal-section'));
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('is-visible');
-            observer.unobserve(entry.target);
-          }
-        });
-      },
-      { rootMargin: '0px 0px -8% 0px', threshold: 0.06 },
-    );
-
-    sections.forEach((sec) => observer.observe(sec));
-    return () => observer.disconnect();
-  }, [adminMode]);
-
   const openBooking = (amountUsd = 500) => {
     setPaymentAmount(amountUsd);
     setPaymentOpen(true);
@@ -421,7 +404,10 @@ export default function App() {
     imageAlt: siteConfig.hero.imageAlt,
     media: siteConfig.hero.media,
   };
-  const stats = language === 'en' ? siteConfig.stats : t.stats;
+  const vis = {
+    ...DEFAULT_SITE_CONFIG.sections!,
+    ...(siteConfig.sections ?? {}),
+  };
 
   return (
     <div className="min-h-screen bg-[#F7F7F5] text-[#111110] dark:bg-[#0C0C0E] dark:text-[#F4F4F2] transition-colors duration-200 page-fade-in">
@@ -436,10 +422,17 @@ export default function App() {
         content={t}
         activeSection={activeSection}
         onBookClick={() => openBooking(500)}
+        onMobileMenuChange={setMobileMenuOpen}
+        darkMode={darkMode}
+        onToggleDarkMode={() => setDarkMode((prev) => !prev)}
+        language={language}
+        onLanguageChange={setLanguage}
+        sections={vis}
       />
 
       <main id="main-content" tabIndex={-1} className="focus:outline-none">
         {/* ── Hero Section ── */}
+        {vis.hero && (
         <section
           id="home"
           className="relative pt-16 min-h-[100svh] flex flex-col justify-between overflow-hidden bg-[#F2F2EE] dark:bg-[#0C0C0E]"
@@ -451,32 +444,40 @@ export default function App() {
               image={hero.image}
               imageAlt={hero.imageAlt}
               media={hero.media}
-              className="order-1 lg:order-2 lg:col-span-7 min-h-[320px] sm:min-h-[420px] lg:min-h-[calc(100svh-9rem)]"
+              className="order-1 lg:order-2 lg:col-span-7 min-h-[320px] sm:min-h-[420px] lg:min-h-[calc(100svh-4rem)]"
             />
 
             {/* Hero Semantic Copy */}
             <div className="relative z-10 order-2 lg:order-1 lg:col-span-5 flex flex-col justify-center px-5 sm:px-8 lg:pl-12 xl:pl-20 py-10 lg:py-16">
-              <p className="text-xs font-medium text-neutral-600 dark:text-neutral-400 hero-in-1">
+              <p className="text-xs font-medium shiny-kicker hero-in-1">
                 {hero.kicker}
               </p>
-              <h1
-                className="mt-2.5 font-display font-semibold tracking-[-0.025em] text-neutral-950 dark:text-white leading-[1.06] hero-in-1"
+              <SplitText
+                key={hero.headline}
+                text={hero.headline}
+                as="h1"
+                splitType="words"
+                delay={0.1}
+                duration={0.9}
+                stagger={0.06}
+                yOffset={115}
+                className="mt-2.5 font-display font-semibold tracking-[-0.025em] text-neutral-950 dark:text-white leading-[1.06]"
                 style={{ fontSize: 'clamp(2.25rem, 4vw, 3.6rem)' }}
-              >
-                {hero.headline}
-              </h1>
+              />
               <p className="mt-5 text-[15px] sm:text-base leading-relaxed text-neutral-600 dark:text-neutral-300 max-w-xl hero-in-2">
                 {hero.subheadline}
               </p>
 
               <div className="mt-8 flex flex-wrap items-center gap-3 hero-in-3">
-                <button
-                  type="button"
-                  onClick={() => openBooking(500)}
-                  className="px-5 py-3 rounded-md bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-neutral-950 text-sm font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  {hero.primaryCta}
-                </button>
+                <Magnet strength={0.22}>
+                  <button
+                    type="button"
+                    onClick={() => openBooking(500)}
+                    className="px-5 py-3 rounded-md bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-neutral-950 text-sm font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    {hero.primaryCta}
+                  </button>
+                </Magnet>
                 <a
                   href="#services"
                   className="px-5 py-3 rounded-md border border-neutral-300 dark:border-neutral-700 hover:border-neutral-500 dark:hover:border-neutral-500 text-sm font-medium text-neutral-900 dark:text-neutral-100 transition-colors whitespace-nowrap shrink-0"
@@ -484,139 +485,86 @@ export default function App() {
                   {hero.secondaryCta}
                 </a>
               </div>
-
-              {/* Compact theme & language quick controls */}
-              <div className="mt-7 flex items-center gap-4 text-xs text-neutral-600 dark:text-neutral-400">
-                <button
-                  type="button"
-                  onClick={() => setDarkMode((prev) => !prev)}
-                  aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-                  className="inline-flex items-center gap-1.5 hover:text-neutral-950 dark:hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  {darkMode ? <Sun className="h-3.5 w-3.5 text-amber-400" /> : <Moon className="h-3.5 w-3.5" />}
-                  <span>{darkMode ? t.footer.lightMode : t.footer.darkMode}</span>
-                </button>
-                <span aria-hidden="true" className="text-neutral-300 dark:text-neutral-700">
-                  ·
-                </span>
-                <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                  <Globe className="h-3.5 w-3.5 text-neutral-500 dark:text-neutral-400 shrink-0" />
-                  <select
-                    aria-label="Language"
-                    value={language}
-                    onChange={(e) => setLanguage(e.target.value as Language)}
-                    className="bg-transparent font-mono font-medium text-neutral-800 dark:text-neutral-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded"
-                  >
-                    {LANGUAGE_LABELS.map((item) => (
-                      <option
-                        key={item.code}
-                        value={item.code}
-                        className="bg-white dark:bg-[#151519]"
-                      >
-                        {item.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            </div>
-          </div>
-
-          {/* 4-Column Full-Width Fact Strip below Hero */}
-          <div className="border-t border-neutral-200 dark:border-neutral-800/80 bg-[#F7F7F5] dark:bg-[#101013]">
-            <div className="mx-auto max-w-6xl px-5 sm:px-8 py-6 grid grid-cols-2 lg:grid-cols-4 gap-6">
-              <div>
-                <div className="font-display text-xl sm:text-2xl font-semibold tabular-nums text-neutral-950 dark:text-white">
-                  {stats.yearsLabel}
-                </div>
-                <div className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
-                  {stats.yearsSub}
-                </div>
-              </div>
-              <div>
-                <div className="font-display text-xl sm:text-2xl font-semibold text-neutral-950 dark:text-white">
-                  {stats.pillarsLabel}
-                </div>
-                <div className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
-                  {stats.pillarsSub}
-                </div>
-              </div>
-              <div>
-                <div className="font-display text-xl sm:text-2xl font-semibold text-neutral-950 dark:text-white">
-                  {stats.brandsLabel}
-                </div>
-                <div className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
-                  {stats.brandsSub}
-                </div>
-              </div>
-              <div>
-                <div className="font-display text-xl sm:text-2xl font-semibold text-neutral-950 dark:text-white">
-                  {stats.locationLabel}
-                </div>
-                <div className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
-                  {stats.locationSub}
-                </div>
-              </div>
             </div>
           </div>
         </section>
+        )}
 
-        <ServiceShowcase
-          content={t.servicesSection}
-          servicesOverride={language === 'en' ? siteConfig.services : undefined}
-          onBookService={(depositUsd) => openBooking(depositUsd)}
-        />
+        {vis.services && (
+          <ServiceShowcase
+            content={t.servicesSection}
+            servicesOverride={language === 'en' ? siteConfig.services : undefined}
+            onBookService={(depositUsd) => openBooking(depositUsd)}
+          />
+        )}
 
-        <EventsSection
-          eventsOverride={siteConfig.events}
-          onBookEvent={(depositUsd) => openBooking(depositUsd ?? 500)}
-        />
+        {vis.events && (
+          <EventsSection
+            eventsOverride={siteConfig.events}
+            onBookEvent={(depositUsd) => openBooking(depositUsd ?? 500)}
+          />
+        )}
 
-        <StoreSection
-          language={language}
-          currencyCode={currencyCode}
-          cartCount={cartCount}
-          storeOverride={siteConfig.store}
-          onAddToCart={addToCart}
-          onBuyNow={buyNow}
-          onOpenCart={() => setStoreModalOpen(true)}
-        />
+        {vis.store && (
+          <StoreSection
+            language={language}
+            currencyCode={currencyCode}
+            cartCount={cartCount}
+            storeOverride={siteConfig.store}
+            onAddToCart={addToCart}
+            onBuyNow={buyNow}
+            onOpenCart={() => setStoreModalOpen(true)}
+          />
+        )}
 
         <GearAndAbout
           gearContent={t.gearSection}
           aboutContent={t.aboutSection}
+          gearOverride={language === 'en' ? siteConfig.gear : undefined}
+          aboutOverride={language === 'en' ? siteConfig.about : undefined}
+          showGear={vis.gear}
+          showAbout={vis.about}
           onBookClick={() => openBooking(500)}
         />
 
-        <FounderSection
-          language={language}
-          founderOverride={siteConfig.founder}
-        />
+        {vis.founder && (
+          <FounderSection
+            language={language}
+            founderOverride={siteConfig.founder}
+          />
+        )}
 
-        <SeriesSection
-          language={language}
-          seriesOverride={language === 'en' ? siteConfig.series : undefined}
-        />
+        {vis.series && (
+          <SeriesSection
+            language={language}
+            seriesOverride={language === 'en' ? siteConfig.series : undefined}
+          />
+        )}
 
         <RealMediaGallery
           language={language}
           galleryOverride={siteConfig.gallery}
           reelsOverride={siteConfig.reels}
           clientsOverride={siteConfig.clients}
+          showGallery={vis.gallery}
+          showReels={vis.reels}
+          showClients={vis.clients}
         />
 
-        <ContactSection
-          content={t.contactSection}
-          whatsappPreset={language === 'en' ? siteConfig.contact.whatsappPreset : t.whatsapp.presetMessage}
-          onOpenLegal={openLegal}
-          contactOverrides={{
-            address: siteConfig.contact.address,
-            phoneDisplay: siteConfig.contact.phoneDisplay,
-            phoneRaw: siteConfig.contact.phoneRaw,
-            email: siteConfig.contact.email,
-            secondaryEmail: siteConfig.contact.secondaryEmail,
-          }}
-        />
+        {vis.contact && (
+          <ContactSection
+            content={t.contactSection}
+            whatsappPreset={language === 'en' ? siteConfig.contact.whatsappPreset : t.whatsapp.presetMessage}
+            onOpenLegal={openLegal}
+            contactOverrides={{
+              address: siteConfig.contact.address,
+              phoneDisplay: siteConfig.contact.phoneDisplay,
+              phoneRaw: siteConfig.contact.phoneRaw,
+              email: siteConfig.contact.email,
+              secondaryEmail: siteConfig.contact.secondaryEmail,
+            }}
+          />
+        )}
       </main>
 
       {/* Quiet Editorial Footer */}
@@ -675,46 +623,62 @@ export default function App() {
               {t.footer.navTitle}
             </h3>
             <ul className="mt-3 space-y-2 text-sm text-neutral-700 dark:text-neutral-300">
-              <li>
-                <a href="#home" className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">
-                  {t.nav.home}
-                </a>
-              </li>
-              <li>
-                <a href="#services" className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">
-                  {t.nav.services}
-                </a>
-              </li>
-              <li>
-                <a href="#events" className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">
-                  Events
-                </a>
-              </li>
-              <li>
-                <a href="#store" className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">
-                  Store
-                </a>
-              </li>
-              <li>
-                <a href="#series" className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">
-                  SoundGuyTLE
-                </a>
-              </li>
-              <li>
-                <a href="#gear" className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">
-                  {t.nav.gear}
-                </a>
-              </li>
-              <li>
-                <a href="#about" className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">
-                  {t.nav.about}
-                </a>
-              </li>
-              <li>
-                <a href="#contact" className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">
-                  {t.nav.contact}
-                </a>
-              </li>
+              {vis.hero && (
+                <li>
+                  <a href="#home" className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">
+                    {t.nav.home}
+                  </a>
+                </li>
+              )}
+              {vis.services && (
+                <li>
+                  <a href="#services" className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">
+                    {t.nav.services}
+                  </a>
+                </li>
+              )}
+              {vis.events && (
+                <li>
+                  <a href="#events" className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">
+                    Events
+                  </a>
+                </li>
+              )}
+              {vis.store && (
+                <li>
+                  <a href="#store" className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">
+                    Store
+                  </a>
+                </li>
+              )}
+              {vis.series && (
+                <li>
+                  <a href="#series" className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">
+                    SoundGuyTLE
+                  </a>
+                </li>
+              )}
+              {vis.gear && (
+                <li>
+                  <a href="#gear" className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">
+                    {t.nav.gear}
+                  </a>
+                </li>
+              )}
+              {vis.about && (
+                <li>
+                  <a href="#about" className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">
+                    {t.nav.about}
+                  </a>
+                </li>
+              )}
+              {vis.contact && (
+                <li>
+                  <a href="#contact" className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">
+                    {t.nav.contact}
+                  </a>
+                </li>
+              )}
             </ul>
           </div>
 
@@ -846,20 +810,22 @@ export default function App() {
                 rel="noopener noreferrer"
                 className="hover:text-neutral-950 dark:hover:text-white transition-colors"
               >
-                wearemusicbox.com
+                wearboxmusic.com
               </a>
             </div>
           </div>
         </div>
       </footer>
 
-      <WhatsAppFloat
-        content={
-          language === 'en'
-            ? { ...t.whatsapp, presetMessage: siteConfig.contact.whatsappPreset }
-            : t.whatsapp
-        }
-      />
+      {vis.whatsapp && (
+        <WhatsAppFloat
+          content={
+            language === 'en'
+              ? { ...t.whatsapp, presetMessage: siteConfig.contact.whatsappPreset }
+              : t.whatsapp
+          }
+        />
+      )}
 
       <PaymentModal
         open={paymentOpen}

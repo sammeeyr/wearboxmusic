@@ -1,5 +1,6 @@
 import { CheckCircle2, CreditCard, Globe, Landmark, Smartphone, X } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CURRENCIES,
   CurrencyCode,
@@ -66,20 +67,29 @@ export function PaymentModal({
 
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [open, onClose]);
 
   if (!open) return null;
 
   const currency = CURRENCIES.find((c) => c.code === currencyCode) || CURRENCIES[0];
   const activeOption = content.options.find((o) => o.id === selectedId);
+  const parsedCustom = customAmount.trim() === '' ? NaN : Number(customAmount);
+  const customValid = Number.isFinite(parsedCustom) && parsedCustom >= 25 && parsedCustom <= 100000;
   const amountUsd =
     selectedId === 'custom'
-      ? Math.max(25, Number(customAmount) || 0)
+      ? customValid
+        ? parsedCustom
+        : 0
       : activeOption?.amountUsd ?? 500;
 
   const formattedTotal = formatCurrency(amountUsd, currency);
@@ -97,14 +107,22 @@ export function PaymentModal({
       : methodOptions.find((m) => m.id === method)?.label ?? content.methodCard
   ).slice(0, 60);
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const trimmedName = clientName.trim();
     const trimmedEmail = clientEmail.trim();
     const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail);
 
-    if (!trimmedName || !emailValid || amountUsd < 25) {
+    if (!trimmedName || !emailValid) {
       setError(content.validationMsg);
+      return;
+    }
+    if (selectedId === 'custom' && !customValid) {
+      setError('Please enter a custom budget offer between $25 and $100,000 USD.');
+      return;
+    }
+    if (amountUsd < 25 || amountUsd > 100000) {
+      setError('Please choose a deposit or offer between $25 and $100,000 USD.');
       return;
     }
     if (!termsAccepted) {
@@ -115,35 +133,36 @@ export function PaymentModal({
     setProcessing(true);
 
     const refNum = `MBP-${String(Math.floor(100000 + Math.random() * 900000))}`;
-    window.setTimeout(async () => {
-      try {
-        await submitBooking({
-          reference: refNum,
-          clientName,
-          clientEmail,
-          eventDate,
-          currency: currency.code,
-          amountUsd,
-          paymentMethod: activeMethodLabel,
-        });
-      } catch (err) {
-        console.warn('Could not save booking to Firestore:', err);
-      }
+    try {
+      await submitBooking({
+        reference: refNum,
+        clientName: trimmedName,
+        clientEmail: trimmedEmail,
+        eventDate,
+        currency: currency.code,
+        amountUsd,
+        paymentMethod: activeMethodLabel,
+      });
       trackConversionEvent('depositHold', {
         transaction_id: refNum,
         value: Number(amountUsd.toFixed(2)),
         currency: 'USD',
       });
-      setProcessing(false);
       setReceipt({
         reference: refNum,
         totalFormatted: formattedTotal,
         methodLabel: activeMethodLabel,
       });
-    }, 550);
+    } catch {
+      setError(
+        'Could not save your deposit request right now. Please check your connection and try again, or email Tech@wearboxmusic.com.',
+      );
+    } finally {
+      setProcessing(false);
+    }
   };
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-[2px] modal-backdrop-in"
       role="dialog"
@@ -453,6 +472,7 @@ export function PaymentModal({
           </form>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

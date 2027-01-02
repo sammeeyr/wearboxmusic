@@ -1,5 +1,6 @@
 import { CheckCircle2, CreditCard, Globe, Landmark, Smartphone, Trash2, X } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   BOOK_PRODUCT,
   CURRENCIES,
@@ -69,11 +70,16 @@ export function StoreCheckoutModal({
 
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [open, onClose]);
 
   if (!open) return null;
@@ -94,12 +100,19 @@ export function StoreCheckoutModal({
   const activeMethodLabel =
     methodOptions.find((m) => m.id === method)?.label ?? 'Stripe · Card';
 
-  const handleCheckout = (e: FormEvent) => {
+  const handleCheckout = async (e: FormEvent) => {
     e.preventDefault();
     if (items.length === 0) return;
-    const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-    if (!fullName.trim() || !validEmail || !address.trim()) {
+    const trimmedName = fullName.trim();
+    const trimmedEmail = email.trim();
+    const trimmedAddress = address.trim();
+    const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail);
+    if (!trimmedName || !validEmail || !trimmedAddress) {
       setError('Please enter your full name, valid email address, and shipping address.');
+      return;
+    }
+    if (!Number.isFinite(totalUsd) || totalUsd < 0 || totalUsd > 100000) {
+      setError('Order total exceeds the online limit ($100,000 USD). Please email Tech@wearboxmusic.com for bulk orders.');
       return;
     }
     if (!termsAccepted) {
@@ -111,29 +124,24 @@ export function StoreCheckoutModal({
 
     const orderId = `MBP-ORD-${String(Math.floor(10000 + Math.random() * 90000))}`;
     const itemSummary = items.map((i) => `${i.quantity}x ${i.name}`).join(', ');
-    window.setTimeout(async () => {
-      try {
-        await submitOrder({
-          orderId,
-          fullName,
-          email,
-          address,
-          city,
-          country,
-          currency: currency.code,
-          totalUsd,
-          paymentMethod: activeMethodLabel,
-          itemSummary,
-        });
-      } catch (err) {
-        console.warn('Could not save order to Firestore:', err);
-      }
+    try {
+      await submitOrder({
+        orderId,
+        fullName: trimmedName,
+        email: trimmedEmail,
+        address: trimmedAddress,
+        city,
+        country,
+        currency: currency.code,
+        totalUsd,
+        paymentMethod: activeMethodLabel,
+        itemSummary,
+      });
       trackConversionEvent('purchase', {
         transaction_id: orderId,
         value: Number(totalUsd.toFixed(2)),
         currency: 'USD',
       });
-      setProcessing(false);
       setReceipt({
         orderId,
         totalFormatted: formatCurrency(totalUsd, currency),
@@ -141,10 +149,16 @@ export function StoreCheckoutModal({
         itemCount: totalItems,
       });
       onClearCart();
-    }, 550);
+    } catch {
+      setError(
+        'Could not save your order request right now. Your cart has been kept — please try again or email Tech@wearboxmusic.com.',
+      );
+    } finally {
+      setProcessing(false);
+    }
   };
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-[2px] modal-backdrop-in"
       role="dialog"
@@ -488,6 +502,7 @@ export function StoreCheckoutModal({
           </form>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

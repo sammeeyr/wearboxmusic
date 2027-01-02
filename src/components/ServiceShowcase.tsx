@@ -61,6 +61,7 @@ export function ServiceShowcase({
   const [primary, ...secondary] = items;
 
   useEffect(() => {
+    if (items.length === 0) return;
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
@@ -81,6 +82,8 @@ export function ServiceShowcase({
 
     return () => observer.disconnect();
   }, [items]);
+
+  if (!primary) return null;
 
   return (
     <section

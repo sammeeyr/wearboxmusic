@@ -5,6 +5,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -608,12 +609,29 @@ function makeId(prefix: string): string {
   return `${prefix}-${Date.now()}-${rand}`;
 }
 
+function fixLegacyDomain<T>(value: T): T {
+  if (typeof value === 'string') {
+    return value.replace(/wear(?:e)?musicbox\.com/gi, 'wearboxmusic.com') as unknown as T;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => fixLegacyDomain(item)) as unknown as T;
+  }
+  if (value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = fixLegacyDomain(v);
+    }
+    return out as T;
+  }
+  return value;
+}
+
 export async function loadPublishedSiteConfig(): Promise<SiteConfig | null> {
   const path = 'siteContent';
   try {
     const snap = await getDoc(doc(db, path, 'main'));
     if (!snap.exists()) return null;
-    const data = snap.data() as Partial<SiteConfig>;
+    const data = fixLegacyDomain(snap.data() as Partial<SiteConfig>);
     return {
       hero: {
         ...DEFAULT_SITE_CONFIG.hero,
@@ -746,12 +764,19 @@ export async function submitInquiry(payload: {
 }): Promise<void> {
   const id = makeId('inq');
   const path = 'inquiries';
+  const name = payload.name.trim().slice(0, 120);
+  const email = payload.email.trim().slice(0, 160);
+  const service = payload.service.trim().slice(0, 120);
+  const message = payload.message.trim().slice(0, 2000);
+  if (!name || !service || !message || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error('Please fill in all required fields with a valid email address.');
+  }
   try {
     await setDoc(doc(db, path, id), {
-      name: payload.name.trim().slice(0, 120),
-      email: payload.email.trim().slice(0, 160),
-      service: payload.service.trim().slice(0, 120),
-      message: payload.message.trim().slice(0, 2000),
+      name,
+      email,
+      service,
+      message,
       status: 'new',
       createdAt: serverTimestamp(),
     });
@@ -774,18 +799,27 @@ export async function submitOrder(payload: {
 }): Promise<void> {
   const id = makeId('ord');
   const path = 'orders';
+  const fullName = payload.fullName.trim().slice(0, 120);
+  const email = payload.email.trim().slice(0, 160);
+  const address = payload.address.trim().slice(0, 240);
+  if (!fullName || !address || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error('Please provide your name, a valid email address, and shipping address.');
+  }
+  if (!Number.isFinite(payload.totalUsd) || payload.totalUsd < 0 || payload.totalUsd > 100000) {
+    throw new Error('Order total must be between $0 and $100,000 USD.');
+  }
   try {
     await setDoc(doc(db, path, id), {
-      orderId: payload.orderId.slice(0, 40),
-      fullName: payload.fullName.trim().slice(0, 120),
-      email: payload.email.trim().slice(0, 160),
-      address: payload.address.trim().slice(0, 240),
+      orderId: payload.orderId.trim().slice(0, 40),
+      fullName,
+      email,
+      address,
       city: payload.city.trim().slice(0, 120),
       country: payload.country.trim().slice(0, 80),
-      currency: payload.currency.slice(0, 10),
+      currency: payload.currency.trim().slice(0, 10),
       totalUsd: Number(payload.totalUsd.toFixed(2)),
-      paymentMethod: payload.paymentMethod.slice(0, 60),
-      itemSummary: payload.itemSummary.slice(0, 500),
+      paymentMethod: payload.paymentMethod.trim().slice(0, 60),
+      itemSummary: payload.itemSummary.trim().slice(0, 500),
       status: 'pending',
       createdAt: serverTimestamp(),
     });
@@ -805,15 +839,23 @@ export async function submitBooking(payload: {
 }): Promise<void> {
   const id = makeId('bkg');
   const path = 'bookings';
+  const clientName = payload.clientName.trim().slice(0, 120);
+  const clientEmail = payload.clientEmail.trim().slice(0, 160);
+  if (!clientName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail)) {
+    throw new Error('Please enter your name and a valid email address.');
+  }
+  if (!Number.isFinite(payload.amountUsd) || payload.amountUsd < 25 || payload.amountUsd > 100000) {
+    throw new Error('Deposit or custom budget offer must be between $25 and $100,000 USD.');
+  }
   try {
     await setDoc(doc(db, path, id), {
-      reference: payload.reference.slice(0, 40),
-      clientName: payload.clientName.trim().slice(0, 120),
-      clientEmail: payload.clientEmail.trim().slice(0, 160),
+      reference: payload.reference.trim().slice(0, 40),
+      clientName,
+      clientEmail,
       eventDate: payload.eventDate.trim().slice(0, 40),
-      currency: payload.currency.slice(0, 10),
+      currency: payload.currency.trim().slice(0, 10),
       amountUsd: Number(payload.amountUsd.toFixed(2)),
-      paymentMethod: payload.paymentMethod.slice(0, 60),
+      paymentMethod: payload.paymentMethod.trim().slice(0, 60),
       status: 'hold',
       createdAt: serverTimestamp(),
     });
@@ -925,4 +967,52 @@ export async function deleteBooking(id: string): Promise<void> {
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
+}
+
+export function subscribeInquiries(
+  onData: (rows: InquiryRecord[]) => void,
+  onError?: (message: string) => void,
+): () => void {
+  const q = query(collection(db, 'inquiries'), orderBy('createdAt', 'desc'), limit(50));
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<InquiryRecord, 'id'>) })));
+    },
+    (error) => {
+      onError?.(error.message || 'Unable to listen for inquiries.');
+    },
+  );
+}
+
+export function subscribeOrders(
+  onData: (rows: OrderRecord[]) => void,
+  onError?: (message: string) => void,
+): () => void {
+  const q = query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(50));
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<OrderRecord, 'id'>) })));
+    },
+    (error) => {
+      onError?.(error.message || 'Unable to listen for orders.');
+    },
+  );
+}
+
+export function subscribeBookings(
+  onData: (rows: BookingRecord[]) => void,
+  onError?: (message: string) => void,
+): () => void {
+  const q = query(collection(db, 'bookings'), orderBy('createdAt', 'desc'), limit(50));
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<BookingRecord, 'id'>) })));
+    },
+    (error) => {
+      onError?.(error.message || 'Unable to listen for bookings.');
+    },
+  );
 }

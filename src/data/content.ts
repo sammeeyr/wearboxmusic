@@ -630,7 +630,7 @@ export const CONTENT: Record<Language, LocalizedContent> = {
     },
     footer: {
       tagline: 'Full-service audio, video, lighting, installations, and technical consulting.',
-      rights: '© 2026 MusicBox Productions. All rights reserved.',
+      rights: '© 2027 MusicBox Productions. All rights reserved.',
       navTitle: 'Navigation',
       contactTitle: 'Contact',
       themeLabel: 'Appearance',
@@ -892,7 +892,7 @@ export const CONTENT: Record<Language, LocalizedContent> = {
     },
     footer: {
       tagline: 'Producción integral de audio, video, iluminación, instalaciones y consultoría.',
-      rights: '© 2026 MusicBox Productions. Todos los derechos reservados.',
+      rights: '© 2027 MusicBox Productions. Todos los derechos reservados.',
       navTitle: 'Navegación',
       contactTitle: 'Contacto',
       themeLabel: 'Apariencia',
@@ -1154,7 +1154,7 @@ export const CONTENT: Record<Language, LocalizedContent> = {
     },
     footer: {
       tagline: 'Production audio, vidéo, éclairage, installations et conseil technique.',
-      rights: '© 2026 MusicBox Productions. Tous droits réservés.',
+      rights: '© 2027 MusicBox Productions. Tous droits réservés.',
       navTitle: 'Navigation',
       contactTitle: 'Contact',
       themeLabel: 'Thème',
@@ -1416,7 +1416,7 @@ export const CONTENT: Record<Language, LocalizedContent> = {
     },
     footer: {
       tagline: 'Produção completa de áudio, vídeo, iluminação, instalações e consultoria.',
-      rights: '© 2026 MusicBox Productions. Todos os direitos reservados.',
+      rights: '© 2027 MusicBox Productions. Todos os direitos reservados.',
       navTitle: 'Navegação',
       contactTitle: 'Contato',
       themeLabel: 'Tema',

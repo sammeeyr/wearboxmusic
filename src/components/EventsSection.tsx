@@ -1,5 +1,6 @@
 import { ArrowUpRight, Calendar, MapPin } from 'lucide-react';
 import { useState } from 'react';
+import { sanitizeHref } from '../lib/safeUrl';
 import { DEFAULT_SITE_CONFIG, SiteEventItem } from '../lib/siteConfig';
 import { SplitText } from './SplitText';
 
@@ -81,8 +82,9 @@ export function EventsSection({ eventsOverride, onBookEvent }: EventsSectionProp
         ) : (
           <div className="mt-10 grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
             {filtered.map((ev) => {
-              const isExternal = /^https?:\/\//i.test(ev.ctaUrl);
-              const isBookModal = ev.ctaUrl === '#book';
+              const safeUrl = sanitizeHref(ev.ctaUrl, '#contact');
+              const isExternal = /^https?:\/\//i.test(safeUrl);
+              const isBookModal = safeUrl === '#book';
               return (
                 <article
                   key={ev.id}
@@ -127,7 +129,7 @@ export function EventsSection({ eventsOverride, onBookEvent }: EventsSectionProp
                       {isBookModal ? (
                         <button
                           type="button"
-                          onClick={() => handleAction(ev.ctaUrl)}
+                          onClick={() => handleAction(safeUrl)}
                           className="inline-flex items-center gap-1.5 text-sm font-semibold text-neutral-950 dark:text-white hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer"
                         >
                           <span>{ev.ctaLabel}</span>
@@ -135,7 +137,7 @@ export function EventsSection({ eventsOverride, onBookEvent }: EventsSectionProp
                         </button>
                       ) : (
                         <a
-                          href={ev.ctaUrl}
+                          href={safeUrl}
                           target={isExternal ? '_blank' : undefined}
                           rel={isExternal ? 'noopener noreferrer' : undefined}
                           className="inline-flex items-center gap-1.5 text-sm font-semibold text-neutral-950 dark:text-white hover:text-amber-600 dark:hover:text-amber-400 transition-colors"

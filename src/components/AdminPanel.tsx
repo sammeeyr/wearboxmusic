@@ -34,6 +34,16 @@ import {
   SiteHealthResult,
 } from '../lib/analytics';
 import { auth, BOOTSTRAPPED_ADMIN_EMAIL, googleProvider } from '../lib/firebase';
+import { sanitizeMailto } from '../lib/safeUrl';
+import {
+  AdminAlertBell,
+  AdminAlertItem,
+  AdminAlertPrefs,
+  loadAdminAlertPrefs,
+  playAlertChime,
+  saveAdminAlertPrefs,
+  sendBrowserNotification,
+} from './AdminAlertBell';
 import { AnalyticsKanbanBoard } from './AnalyticsKanbanBoard';
 import { EventsReelsAdminPage } from './EventsReelsAdminPage';
 import { GearAboutAdminPage } from './GearAboutAdminPage';
@@ -47,13 +57,13 @@ import {
   deleteBooking,
   deleteInquiry,
   deleteOrder,
-  fetchBookings,
-  fetchInquiries,
-  fetchOrders,
   InquiryRecord,
   OrderRecord,
   saveSiteConfig,
   SiteConfig,
+  subscribeBookings,
+  subscribeInquiries,
+  subscribeOrders,
   updateBookingStatus,
   updateInquiryStatus,
   updateOrderStatus,
@@ -123,6 +133,15 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
   const [probingHealth, setProbingHealth] = useState(false);
   const [loadingInbox, setLoadingInbox] = useState(false);
   const [inboxError, setInboxError] = useState('');
+  const [alertPrefs, setAlertPrefs] = useState<AdminAlertPrefs>(() => loadAdminAlertPrefs());
+  const alertPrefsRef = useRef<AdminAlertPrefs>(alertPrefs);
+  alertPrefsRef.current = alertPrefs;
+  const [alerts, setAlerts] = useState<AdminAlertItem[]>([]);
+  const [toasts, setToasts] = useState<AdminAlertItem[]>([]);
+  const seenInqRef = useRef<Set<string> | null>(null);
+  const seenOrdRef = useRef<Set<string> | null>(null);
+  const seenBkgRef = useRef<Set<string> | null>(null);
+  const toastTimersRef = useRef<Map<string, number>>(new Map());
 
   const clearAutoHide = useCallback(() => {
     if (autoHideTimerRef.current !== null) {
@@ -192,47 +211,181 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
     }
   }, [authReady, isAuthorizedAdmin]);
 
-  useEffect(() => {
-    if (!authReady || !isAuthorizedAdmin) return;
-    let cancelled = false;
-    const loadData = async () => {
-      setLoadingInbox(true);
-      setLoadingAnalytics(true);
-      setInboxError('');
-      try {
-        const [inq, ord, bkg] = await Promise.all([
-          fetchInquiries(),
-          fetchOrders(),
-          fetchBookings(),
-        ]);
-        if (!cancelled) {
-          setInquiries(inq);
-          setOrders(ord);
-          setBookings(bkg);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setInboxError(err instanceof Error ? err.message : 'Unable to load records.');
-        }
-      } finally {
-        if (!cancelled) setLoadingInbox(false);
+  const dismissToast = useCallback((id: string) => {
+    const timer = toastTimersRef.current.get(id);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      toastTimersRef.current.delete(id);
+    }
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const pushAlert = useCallback(
+    (
+      alert: Omit<AdminAlertItem, 'id' | 'time' | 'read'>,
+      options?: { notify?: boolean; toast?: boolean },
+    ) => {
+      const id = `alt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const item: AdminAlertItem = { ...alert, id, time, read: false };
+      setAlerts((prev) => [item, ...prev].slice(0, 30));
+
+      if (options?.toast !== false) {
+        setToasts((prev) => [item, ...prev].slice(0, 4));
+        const timer = window.setTimeout(() => {
+          toastTimersRef.current.delete(id);
+          setToasts((prev) => prev.filter((t) => t.id !== id));
+        }, 6500);
+        toastTimersRef.current.set(id, timer);
       }
 
-      try {
-        const evts = await fetchAnalyticsEvents();
-        if (!cancelled) setAnalyticsEvents(evts);
-      } catch (err) {
-        console.warn('Unable to load analytics events:', err);
-      } finally {
-        if (!cancelled) setLoadingAnalytics(false);
+      if (options?.notify) {
+        if (alertPrefsRef.current.soundEnabled) {
+          playAlertChime();
+        }
+        if (alertPrefsRef.current.browserEnabled) {
+          sendBrowserNotification(item.title, item.detail);
+        }
       }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const timers = toastTimersRef.current;
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+      timers.clear();
     };
-    void loadData();
+  }, []);
+
+  const handleAlertPrefsChange = useCallback((next: AdminAlertPrefs) => {
+    setAlertPrefs(next);
+    saveAdminAlertPrefs(next);
+  }, []);
+
+  // Real-time listeners for incoming inquiries, store orders, and deposit holds
+  useEffect(() => {
+    if (!authReady || !isAuthorizedAdmin) {
+      seenInqRef.current = null;
+      seenOrdRef.current = null;
+      seenBkgRef.current = null;
+      return;
+    }
+
+    setLoadingInbox(true);
+    setInboxError('');
+    let settledCount = 0;
+    const markSettled = () => {
+      settledCount += 1;
+      if (settledCount >= 3) setLoadingInbox(false);
+    };
+
+    const unsubInq = subscribeInquiries(
+      (rows) => {
+        if (seenInqRef.current === null) {
+          seenInqRef.current = new Set(rows.map((r) => r.id));
+          markSettled();
+        } else {
+          const fresh = rows.filter((r) => !seenInqRef.current!.has(r.id));
+          rows.forEach((r) => seenInqRef.current!.add(r.id));
+          fresh.forEach((r) => {
+            pushAlert(
+              {
+                kind: 'inquiry',
+                title: 'New quote inquiry',
+                detail: `${r.name} · ${r.service}`,
+                targetTab: 'inquiries',
+              },
+              { notify: true },
+            );
+          });
+        }
+        setInquiries(rows);
+      },
+      (msg) => {
+        setInboxError(msg);
+        markSettled();
+      },
+    );
+
+    const unsubOrd = subscribeOrders(
+      (rows) => {
+        if (seenOrdRef.current === null) {
+          seenOrdRef.current = new Set(rows.map((r) => r.id));
+          markSettled();
+        } else {
+          const fresh = rows.filter((r) => !seenOrdRef.current!.has(r.id));
+          rows.forEach((r) => seenOrdRef.current!.add(r.id));
+          fresh.forEach((r) => {
+            pushAlert(
+              {
+                kind: 'order',
+                title: 'New store order',
+                detail: `${r.fullName} · $${r.totalUsd.toFixed(2)} USD`,
+                targetTab: 'orders',
+              },
+              { notify: true },
+            );
+          });
+        }
+        setOrders(rows);
+      },
+      (msg) => {
+        setInboxError(msg);
+        markSettled();
+      },
+    );
+
+    const unsubBkg = subscribeBookings(
+      (rows) => {
+        if (seenBkgRef.current === null) {
+          seenBkgRef.current = new Set(rows.map((r) => r.id));
+          markSettled();
+        } else {
+          const fresh = rows.filter((r) => !seenBkgRef.current!.has(r.id));
+          rows.forEach((r) => seenBkgRef.current!.add(r.id));
+          fresh.forEach((r) => {
+            pushAlert(
+              {
+                kind: 'booking',
+                title: 'New booking deposit hold',
+                detail: `${r.clientName} · $${r.amountUsd.toFixed(2)} USD`,
+                targetTab: 'orders',
+              },
+              { notify: true },
+            );
+          });
+        }
+        setBookings(rows);
+      },
+      (msg) => {
+        setInboxError(msg);
+        markSettled();
+      },
+    );
+
+    let cancelled = false;
+    setLoadingAnalytics(true);
+    void fetchAnalyticsEvents()
+      .then((evts) => {
+        if (!cancelled) setAnalyticsEvents(evts);
+      })
+      .catch((err) => {
+        console.warn('Unable to load analytics events:', err);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingAnalytics(false);
+      });
     void runHealthProbe();
+
     return () => {
       cancelled = true;
+      unsubInq();
+      unsubOrd();
+      unsubBkg();
     };
-  }, [authReady, isAuthorizedAdmin, runHealthProbe]);
+  }, [authReady, isAuthorizedAdmin, pushAlert, runHealthProbe]);
 
   const handleSignIn = async () => {
     setAuthError('');
@@ -275,9 +428,16 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
       await saveSiteConfig(draft, user.uid);
       onConfigPublished(structuredClone(draft));
       setSaveNotice('Published live');
+      pushAlert({
+        kind: 'action',
+        title: 'Changes published live',
+        detail: 'Updated site content is now saved to your live database.',
+      });
       window.setTimeout(() => setSaveNotice(''), 2500);
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Failed to save changes.');
+      const msg = err instanceof Error ? err.message : 'Failed to save changes.';
+      setSaveError(msg);
+      pushAlert({ kind: 'error', title: 'Publish failed', detail: msg });
     } finally {
       setSaving(false);
     }
@@ -344,6 +504,10 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
 
   const activeNav = NAV_ITEMS.find((n) => n.id === tab) ?? NAV_ITEMS[0];
   const newInquiriesCount = inquiries.filter((i) => i.status === 'new').length;
+  const pendingOrdersCount = orders.filter((o) => o.status === 'pending').length;
+  const pendingBookingsCount = bookings.filter((b) => b.status === 'hold').length;
+  const ordersAndHoldsCount = pendingOrdersCount + pendingBookingsCount;
+  const totalPendingAlerts = newInquiriesCount + ordersAndHoldsCount;
 
   const selectTab = (nextTab: AdminTab) => {
     clearAutoHide();
@@ -445,8 +609,13 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
                   <span>{item.label}</span>
                 </span>
                 {item.id === 'inquiries' && newInquiriesCount > 0 && (
-                  <span className="font-mono text-xs tabular-nums opacity-80">
+                  <span className="font-mono text-xs tabular-nums px-1.5 py-0.5 rounded bg-amber-500 text-neutral-950 font-semibold">
                     {newInquiriesCount}
+                  </span>
+                )}
+                {item.id === 'orders' && ordersAndHoldsCount > 0 && (
+                  <span className="font-mono text-xs tabular-nums px-1.5 py-0.5 rounded bg-amber-500 text-neutral-950 font-semibold">
+                    {ordersAndHoldsCount}
                   </span>
                 )}
               </button>
@@ -486,6 +655,12 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
             >
               <PanelLeft className="h-4 w-4 text-amber-500" />
               <span className="hidden sm:inline">Menu</span>
+              {totalPendingAlerts > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 rounded-full bg-amber-500"
+                />
+              )}
             </button>
 
             <div className="text-sm font-medium text-neutral-500 dark:text-neutral-400 truncate">
@@ -493,7 +668,7 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <span
               title="Total published site content size (max 940 KB)"
               className={`hidden md:inline-block font-mono text-xs tabular-nums ${
@@ -510,10 +685,33 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
                 <span>{saveNotice}</span>
               </span>
             )}
+            <AdminAlertBell
+              alerts={alerts}
+              pendingInquiries={newInquiriesCount}
+              pendingOrders={pendingOrdersCount}
+              pendingBookings={pendingBookingsCount}
+              prefs={alertPrefs}
+              onPrefsChange={handleAlertPrefsChange}
+              onMarkAllRead={() =>
+                setAlerts((prev) => prev.map((a) => ({ ...a, read: true })))
+              }
+              onClearAlerts={() => setAlerts([])}
+              onTestAlert={() =>
+                pushAlert(
+                  {
+                    kind: 'action',
+                    title: 'Test action alert',
+                    detail: 'Live admin alerts are working while this tab is open.',
+                  },
+                  { notify: true },
+                )
+              }
+              onJumpToTab={(nextTab) => selectTab(nextTab)}
+            />
             <button
               type="button"
               onClick={onExit}
-              className="px-3 py-2 rounded-md border border-neutral-300 dark:border-neutral-700 text-xs font-medium text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="hidden sm:inline-flex px-3 py-2 rounded-md border border-neutral-300 dark:border-neutral-700 text-xs font-medium text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               View Site
             </button>
@@ -521,13 +719,67 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
               type="button"
               disabled={saving}
               onClick={() => void handlePublish()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-amber-500 hover:bg-amber-400 active:scale-[0.98] disabled:opacity-60 text-neutral-950 text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-md bg-amber-500 hover:bg-amber-400 active:scale-[0.98] disabled:opacity-60 text-neutral-950 text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Save className="h-3.5 w-3.5" />
-              <span>{saving ? 'Publishing...' : 'Save & Publish'}</span>
+              <span>{saving ? 'Publishing...' : 'Publish'}</span>
             </button>
           </div>
         </header>
+
+        {/* Live Action Alert Toast Stack */}
+        {toasts.length > 0 && (
+          <div
+            aria-live="polite"
+            className="fixed top-20 right-4 z-50 w-80 max-w-[calc(100vw-2rem)] space-y-2 pointer-events-none"
+          >
+            {toasts.map((toast) => (
+              <div
+                key={toast.id}
+                className={`pointer-events-auto rounded-lg border px-4 py-3 shadow-xl backdrop-blur-sm text-xs transition-all ${
+                  toast.kind === 'error'
+                    ? 'border-red-500/40 bg-red-950/95 text-red-100'
+                    : 'border-amber-500/45 bg-white/95 dark:bg-[#16161c]/95 text-neutral-950 dark:text-white'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold">{toast.title}</div>
+                    <p
+                      className={`mt-0.5 text-[11px] ${
+                        toast.kind === 'error'
+                          ? 'text-red-200'
+                          : 'text-neutral-600 dark:text-neutral-400'
+                      }`}
+                    >
+                      {toast.detail}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Dismiss alert"
+                    onClick={() => dismissToast(toast.id)}
+                    className="text-neutral-400 hover:text-neutral-900 dark:hover:text-white cursor-pointer shrink-0"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                {toast.targetTab && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      selectTab(toast.targetTab!);
+                      dismissToast(toast.id);
+                    }}
+                    className="mt-2 font-semibold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+                  >
+                    View now
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
 
         <main
           key={tab}
@@ -1549,7 +1801,7 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
                           {inq.name} · <span className="font-normal text-neutral-500">{inq.service}</span>
                         </div>
                         <a
-                          href={`mailto:${inq.email}`}
+                          href={sanitizeMailto(inq.email)}
                           className="text-xs font-mono text-amber-600 dark:text-amber-400 hover:underline"
                         >
                           {inq.email}
@@ -1561,10 +1813,22 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
                           value={inq.status}
                           onChange={async (e) => {
                             const status = e.target.value as InquiryRecord['status'];
-                            await updateInquiryStatus(inq.id, status);
-                            setInquiries((prev) =>
-                              prev.map((row) => (row.id === inq.id ? { ...row, status } : row)),
-                            );
+                            setInboxError('');
+                            try {
+                              await updateInquiryStatus(inq.id, status);
+                              setInquiries((prev) =>
+                                prev.map((row) => (row.id === inq.id ? { ...row, status } : row)),
+                              );
+                              pushAlert({
+                                kind: 'action',
+                                title: 'Inquiry updated',
+                                detail: `${inq.name} marked as ${status}.`,
+                              });
+                            } catch (err) {
+                              const msg = err instanceof Error ? err.message : 'Unable to update inquiry status.';
+                              setInboxError(msg);
+                              pushAlert({ kind: 'error', title: 'Update failed', detail: msg });
+                            }
                           }}
                           className="rounded border border-neutral-300 dark:border-neutral-700 bg-transparent px-2 py-1 text-xs cursor-pointer"
                         >
@@ -1577,8 +1841,20 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
                           type="button"
                           aria-label="Delete inquiry"
                           onClick={async () => {
-                            await deleteInquiry(inq.id);
-                            setInquiries((prev) => prev.filter((row) => row.id !== inq.id));
+                            setInboxError('');
+                            try {
+                              await deleteInquiry(inq.id);
+                              setInquiries((prev) => prev.filter((row) => row.id !== inq.id));
+                              pushAlert({
+                                kind: 'action',
+                                title: 'Inquiry deleted',
+                                detail: `Removed inquiry from ${inq.name}.`,
+                              });
+                            } catch (err) {
+                              const msg = err instanceof Error ? err.message : 'Unable to delete inquiry.';
+                              setInboxError(msg);
+                              pushAlert({ kind: 'error', title: 'Delete failed', detail: msg });
+                            }
                           }}
                           className="text-neutral-400 hover:text-red-500 cursor-pointer"
                         >
@@ -1598,6 +1874,11 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
           {/* ORDERS & BOOKINGS */}
           {tab === 'orders' && (
             <div className="space-y-6">
+              {inboxError && (
+                <div role="alert" className="rounded-md border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 dark:text-red-300">
+                  {inboxError}
+                </div>
+              )}
               <div className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#131317] p-6">
                 <h2 className="font-display text-lg font-semibold">Store Orders</h2>
                 {orders.length === 0 ? (
@@ -1623,10 +1904,22 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
                             value={ord.status}
                             onChange={async (e) => {
                               const status = e.target.value as OrderRecord['status'];
-                              await updateOrderStatus(ord.id, status);
-                              setOrders((prev) =>
-                                prev.map((row) => (row.id === ord.id ? { ...row, status } : row)),
-                              );
+                              setInboxError('');
+                              try {
+                                await updateOrderStatus(ord.id, status);
+                                setOrders((prev) =>
+                                  prev.map((row) => (row.id === ord.id ? { ...row, status } : row)),
+                                );
+                                pushAlert({
+                                  kind: 'action',
+                                  title: 'Order updated',
+                                  detail: `${ord.orderId} marked as ${status}.`,
+                                });
+                              } catch (err) {
+                                const msg = err instanceof Error ? err.message : 'Unable to update order status.';
+                                setInboxError(msg);
+                                pushAlert({ kind: 'error', title: 'Update failed', detail: msg });
+                              }
                             }}
                             className="rounded border border-neutral-300 dark:border-neutral-700 bg-transparent px-2 py-1 text-xs cursor-pointer"
                           >
@@ -1639,8 +1932,20 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
                             type="button"
                             aria-label="Delete order"
                             onClick={async () => {
-                              await deleteOrder(ord.id);
-                              setOrders((prev) => prev.filter((row) => row.id !== ord.id));
+                              setInboxError('');
+                              try {
+                                await deleteOrder(ord.id);
+                                setOrders((prev) => prev.filter((row) => row.id !== ord.id));
+                                pushAlert({
+                                  kind: 'action',
+                                  title: 'Order deleted',
+                                  detail: `Removed order ${ord.orderId}.`,
+                                });
+                              } catch (err) {
+                                const msg = err instanceof Error ? err.message : 'Unable to delete order.';
+                                setInboxError(msg);
+                                pushAlert({ kind: 'error', title: 'Delete failed', detail: msg });
+                              }
                             }}
                             className="text-neutral-400 hover:text-red-500 cursor-pointer"
                           >
@@ -1678,10 +1983,22 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
                             value={bkg.status}
                             onChange={async (e) => {
                               const status = e.target.value as BookingRecord['status'];
-                              await updateBookingStatus(bkg.id, status);
-                              setBookings((prev) =>
-                                prev.map((row) => (row.id === bkg.id ? { ...row, status } : row)),
-                              );
+                              setInboxError('');
+                              try {
+                                await updateBookingStatus(bkg.id, status);
+                                setBookings((prev) =>
+                                  prev.map((row) => (row.id === bkg.id ? { ...row, status } : row)),
+                                );
+                                pushAlert({
+                                  kind: 'action',
+                                  title: 'Booking updated',
+                                  detail: `${bkg.reference} marked as ${status}.`,
+                                });
+                              } catch (err) {
+                                const msg = err instanceof Error ? err.message : 'Unable to update booking status.';
+                                setInboxError(msg);
+                                pushAlert({ kind: 'error', title: 'Update failed', detail: msg });
+                              }
                             }}
                             className="rounded border border-neutral-300 dark:border-neutral-700 bg-transparent px-2 py-1 text-xs cursor-pointer"
                           >
@@ -1694,8 +2011,20 @@ export function AdminPanel({ config, onConfigPublished, onExit }: AdminPanelProp
                             type="button"
                             aria-label="Delete booking"
                             onClick={async () => {
-                              await deleteBooking(bkg.id);
-                              setBookings((prev) => prev.filter((row) => row.id !== bkg.id));
+                              setInboxError('');
+                              try {
+                                await deleteBooking(bkg.id);
+                                setBookings((prev) => prev.filter((row) => row.id !== bkg.id));
+                                pushAlert({
+                                  kind: 'action',
+                                  title: 'Booking deleted',
+                                  detail: `Removed booking ${bkg.reference}.`,
+                                });
+                              } catch (err) {
+                                const msg = err instanceof Error ? err.message : 'Unable to delete booking.';
+                                setInboxError(msg);
+                                pushAlert({ kind: 'error', title: 'Delete failed', detail: msg });
+                              }
                             }}
                             className="text-neutral-400 hover:text-red-500 cursor-pointer"
                           >

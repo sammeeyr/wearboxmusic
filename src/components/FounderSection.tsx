@@ -1,5 +1,6 @@
 import { ArrowUpRight, Instagram, Mail, Phone } from 'lucide-react';
 import { FOUNDER_PROFILE, Language } from '../data/content';
+import { sanitizeHref, sanitizeMailto, sanitizeTel } from '../lib/safeUrl';
 import { SiteFounderConfig } from '../lib/siteConfig';
 
 interface FounderSectionProps {
@@ -147,14 +148,14 @@ export function FounderSection({ language, founderOverride }: FounderSectionProp
             {/* Direct contact info from Instagram profile */}
             <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs sm:text-sm text-neutral-700 dark:text-neutral-300">
               <a
-                href={`tel:${profile.phoneRaw}`}
+                href={sanitizeTel(profile.phoneRaw)}
                 className="inline-flex items-center gap-1.5 hover:text-amber-600 dark:hover:text-amber-400 transition-colors font-mono tabular-nums"
               >
                 <Phone className="h-3.5 w-3.5 text-amber-500" />
                 <span>{profile.phoneDisplay}</span>
               </a>
               <a
-                href={`mailto:${profile.email}`}
+                href={sanitizeMailto(profile.email)}
                 className="inline-flex items-center gap-1.5 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
               >
                 <Mail className="h-3.5 w-3.5 text-amber-500" />
@@ -164,7 +165,7 @@ export function FounderSection({ language, founderOverride }: FounderSectionProp
 
             <div className="mt-7 flex flex-wrap items-center gap-3">
               <a
-                href={profile.instagramUrl}
+                href={sanitizeHref(profile.instagramUrl, FOUNDER_PROFILE.instagramUrl)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 text-sm font-semibold hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
@@ -173,7 +174,7 @@ export function FounderSection({ language, founderOverride }: FounderSectionProp
                 <span>{followLabel}</span>
               </a>
               <a
-                href={profile.websiteUrl}
+                href={sanitizeHref(profile.websiteUrl, FOUNDER_PROFILE.websiteUrl)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-md border border-neutral-300 dark:border-neutral-700 text-sm font-medium text-neutral-900 dark:text-neutral-100 hover:border-amber-500 transition-colors whitespace-nowrap shrink-0"

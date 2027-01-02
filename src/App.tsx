@@ -1,6 +1,5 @@
 import { Moon, Sun } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { AdminPanel } from './components/AdminPanel';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { ContactSection } from './components/ContactSection';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
 import { EventsSection } from './components/EventsSection';
@@ -34,12 +33,17 @@ import {
   readStoredConsent,
   saveStoredConsent,
 } from './lib/consent';
+import { sanitizeHref, sanitizeMailto, sanitizeTel } from './lib/safeUrl';
 import { installTrackingPixels, trackConversionEvent } from './lib/trackingPixels';
 import {
   DEFAULT_SITE_CONFIG,
   loadPublishedSiteConfig,
   SiteConfig,
 } from './lib/siteConfig';
+
+const AdminPanel = lazy(() =>
+  import('./components/AdminPanel').then((mod) => ({ default: mod.AdminPanel })),
+);
 
 const LANGUAGE_LABELS: { code: Language; label: string }[] = [
   { code: 'en', label: 'EN' },
@@ -86,7 +90,29 @@ export default function App() {
   const [cartItems, setCartItems] = useState<CartItem[]>(() => {
     try {
       const raw = window.localStorage.getItem('mbp_cart');
-      if (raw) return JSON.parse(raw) as CartItem[];
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return parsed
+            .filter(
+              (item): item is CartItem =>
+                Boolean(item) &&
+                typeof item === 'object' &&
+                typeof item.variantId === 'string' &&
+                typeof item.name === 'string' &&
+                typeof item.note === 'string' &&
+                typeof item.priceUsd === 'number' &&
+                Number.isFinite(item.priceUsd) &&
+                item.priceUsd >= 0 &&
+                item.priceUsd <= 100000 &&
+                typeof item.quantity === 'number' &&
+                Number.isInteger(item.quantity) &&
+                item.quantity >= 1 &&
+                item.quantity <= 99,
+            )
+            .slice(0, 20);
+        }
+      }
     } catch {
       // ignore storage errors
     }
@@ -243,7 +269,7 @@ export default function App() {
 
     const ldEl = document.getElementById('mbp-jsonld');
     if (ldEl) {
-      ldEl.textContent = JSON.stringify(schema);
+      ldEl.textContent = JSON.stringify(schema).replace(/</g, '\\u003c');
     }
   }, [siteConfig]);
 
@@ -331,12 +357,13 @@ export default function App() {
       value: Number((variant.priceUsd * quantity).toFixed(2)),
       currency: 'USD',
     });
+    const safeQty = Math.max(1, Math.min(99, Math.round(quantity)));
     setCartItems((prev) => {
       const existing = prev.find((item) => item.variantId === variant.id);
       if (existing) {
         return prev.map((item) =>
           item.variantId === variant.id
-            ? { ...item, quantity: item.quantity + quantity }
+            ? { ...item, quantity: Math.min(99, item.quantity + safeQty) }
             : item,
         );
       }
@@ -346,7 +373,7 @@ export default function App() {
           variantId: variant.id,
           name: `The Last Audio Guide — ${variant.name}`,
           priceUsd: variant.priceUsd,
-          quantity,
+          quantity: safeQty,
           note: variant.note,
         },
       ];
@@ -363,7 +390,7 @@ export default function App() {
       prev
         .map((item) =>
           item.variantId === variantId
-            ? { ...item, quantity: Math.max(0, item.quantity + delta) }
+            ? { ...item, quantity: Math.min(99, Math.max(0, item.quantity + delta)) }
             : item,
         )
         .filter((item) => item.quantity > 0),
@@ -390,11 +417,19 @@ export default function App() {
 
   if (adminMode) {
     return (
-      <AdminPanel
-        config={siteConfig}
-        onConfigPublished={setSiteConfig}
-        onExit={exitAdmin}
-      />
+      <Suspense
+        fallback={
+          <div className="min-h-screen flex items-center justify-center bg-[#F7F7F5] dark:bg-[#0C0C0E] text-sm text-neutral-500">
+            Loading admin workspace...
+          </div>
+        }
+      >
+        <AdminPanel
+          config={siteConfig}
+          onConfigPublished={setSiteConfig}
+          onExit={exitAdmin}
+        />
+      </Suspense>
     );
   }
 
@@ -693,7 +728,7 @@ export default function App() {
               <li>{siteConfig.contact.address}</li>
               <li>
                 <a
-                  href={`tel:${siteConfig.contact.phoneRaw}`}
+                  href={sanitizeTel(siteConfig.contact.phoneRaw)}
                   className="font-mono tabular-nums hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
                 >
                   {siteConfig.contact.phoneDisplay}
@@ -701,7 +736,7 @@ export default function App() {
               </li>
               <li>
                 <a
-                  href={`mailto:${siteConfig.contact.email}`}
+                  href={sanitizeMailto(siteConfig.contact.email)}
                   className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
                 >
                   {siteConfig.contact.email}
@@ -709,7 +744,7 @@ export default function App() {
               </li>
               <li>
                 <a
-                  href={`mailto:${siteConfig.contact.secondaryEmail}`}
+                  href={sanitizeMailto(siteConfig.contact.secondaryEmail)}
                   className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
                 >
                   {siteConfig.contact.secondaryEmail}
@@ -717,7 +752,10 @@ export default function App() {
               </li>
               <li>
                 <a
-                  href={siteConfig.contact.instagramUrl}
+                  href={sanitizeHref(
+                    siteConfig.contact.instagramUrl,
+                    DEFAULT_SITE_CONFIG.contact.instagramUrl,
+                  )}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors"

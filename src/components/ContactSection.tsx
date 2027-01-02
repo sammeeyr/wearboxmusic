@@ -2,6 +2,7 @@ import { CheckCircle2, Mail, MapPin, Phone } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
 import { buildWhatsAppUrl, CONTACT_INFO, LocalizedContent } from '../data/content';
 import { trackWhatsAppClick } from '../lib/analytics';
+import { sanitizeMailto, sanitizeTel } from '../lib/safeUrl';
 import { submitInquiry } from '../lib/siteConfig';
 import { trackConversionEvent } from '../lib/trackingPixels';
 import { LegalTab } from './LegalModal';
@@ -65,12 +66,14 @@ export function ContactSection({
         ? `${message.trim()}\n\n[Email updates opt-in: Yes]`
         : message.trim();
       await submitInquiry({ name, email, service, message: fullMessage });
-    } catch (err) {
-      console.warn('Could not store inquiry in Firestore:', err);
-    } finally {
       trackConversionEvent('lead', { service });
-      setSubmitting(false);
       setSubmitted(true);
+    } catch {
+      setError(
+        `We could not send your message right now. Please try again, use WhatsApp below, or email ${info.email}.`,
+      );
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -124,7 +127,7 @@ export function ContactSection({
                   </dt>
                   <dd className="mt-0.5">
                     <a
-                      href={`tel:${info.phoneRaw}`}
+                      href={sanitizeTel(info.phoneRaw)}
                       className="font-mono text-sm sm:text-[15px] tabular-nums font-medium text-neutral-950 dark:text-white hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
                     >
                       {info.phoneDisplay}
@@ -141,13 +144,13 @@ export function ContactSection({
                   </dt>
                   <dd className="mt-0.5 space-y-1">
                     <a
-                      href={`mailto:${info.email}`}
+                      href={sanitizeMailto(info.email)}
                       className="block text-sm sm:text-[15px] font-medium text-neutral-950 dark:text-white hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
                     >
                       {info.email}
                     </a>
                     <a
-                      href={`mailto:${info.secondaryEmail}`}
+                      href={sanitizeMailto(info.secondaryEmail)}
                       className="block text-sm text-neutral-600 dark:text-neutral-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
                     >
                       {info.secondaryEmail}

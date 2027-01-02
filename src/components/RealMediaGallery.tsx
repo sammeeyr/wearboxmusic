@@ -16,6 +16,7 @@ import {
   Language,
 } from '../data/content';
 import { parseHeroVideoSource } from '../lib/heroMedia';
+import { sanitizeExternalUrl } from '../lib/safeUrl';
 import {
   DEFAULT_SITE_CONFIG,
   SiteClientItem,
@@ -551,15 +552,17 @@ export function RealMediaGallery({
                 {videoError && (
                   <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/85 p-6 text-center text-white">
                     <p className="text-sm font-medium">{videoError}</p>
-                    <a
-                      href={activeReel.videoUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-amber-500 text-neutral-950 text-xs font-semibold"
-                    >
-                      <span>Open video file</span>
-                      <ArrowUpRight className="h-3.5 w-3.5" />
-                    </a>
+                    {sanitizeExternalUrl(activeReel.videoUrl) && (
+                      <a
+                        href={sanitizeExternalUrl(activeReel.videoUrl)!}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-amber-500 text-neutral-950 text-xs font-semibold"
+                      >
+                        <span>Open video file</span>
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </a>
+                    )}
                   </div>
                 )}
               </div>
@@ -567,9 +570,9 @@ export function RealMediaGallery({
               <div className="mt-4 w-full text-center text-white">
                 <h3 className="font-display text-lg font-semibold">{activeReel.title}</h3>
                 <p className="mt-1 text-xs text-neutral-300">{activeReel.caption}</p>
-                {activeReel.ctaUrl && activeReel.ctaLabel && (
+                {sanitizeExternalUrl(activeReel.ctaUrl) && activeReel.ctaLabel && (
                   <a
-                    href={activeReel.ctaUrl}
+                    href={sanitizeExternalUrl(activeReel.ctaUrl)!}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-amber-400 hover:text-amber-300"

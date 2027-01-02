@@ -2,6 +2,7 @@ import { CheckCircle2, Trash2, X } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { clearAllBrowserData } from '../lib/consent';
+import { sanitizeMailto } from '../lib/safeUrl';
 import { submitInquiry } from '../lib/siteConfig';
 
 export type LegalTab =
@@ -232,7 +233,7 @@ export function LegalModal({
               </h4>
               <p>
                 You may request access, correction, export, or deletion of your data at any time via the <strong>Delete Data</strong> tab or by emailing{' '}
-                <a href={`mailto:${contact.email}`} className="underline font-medium text-neutral-950 dark:text-white">
+                <a href={sanitizeMailto(contact.email)} className="underline font-medium text-neutral-950 dark:text-white">
                   {contact.email}
                 </a>
                 .
@@ -301,7 +302,7 @@ export function LegalModal({
               </ul>
               <p>
                 To request a refund or reschedule, email{' '}
-                <a href={`mailto:${contact.email}`} className="underline font-medium text-neutral-950 dark:text-white">
+                <a href={sanitizeMailto(contact.email)} className="underline font-medium text-neutral-950 dark:text-white">
                   {contact.email}
                 </a>{' '}
                 with your reference number.
@@ -439,7 +440,7 @@ export function LegalModal({
                         {delSubmitting ? 'Submitting...' : 'Submit Deletion Request'}
                       </button>
                       <a
-                        href={`mailto:${contact.email}?subject=Data%20Deletion%20Request`}
+                        href={sanitizeMailto(contact.email, 'Data Deletion Request')}
                         className="text-xs underline text-neutral-700 dark:text-neutral-300"
                       >
                         Email instead
@@ -487,7 +488,7 @@ export function LegalModal({
                       {unsubSubmitting ? 'Submitting...' : 'Unsubscribe'}
                     </button>
                     <a
-                      href={`mailto:${contact.email}?subject=Unsubscribe`}
+                      href={sanitizeMailto(contact.email, 'Unsubscribe')}
                       className="text-xs underline text-neutral-700 dark:text-neutral-300"
                     >
                       Unsubscribe via email
@@ -511,7 +512,7 @@ export function LegalModal({
               </p>
               <p>
                 No unlicensed third-party stock photos are used. If you believe any image or video requires updated credit, licensing verification, or removal, contact{' '}
-                <a href={`mailto:${contact.email}`} className="underline font-medium text-neutral-950 dark:text-white">
+                <a href={sanitizeMailto(contact.email)} className="underline font-medium text-neutral-950 dark:text-white">
                   {contact.email}
                 </a>{' '}
                 and we will address it promptly.

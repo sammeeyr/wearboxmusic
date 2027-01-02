@@ -1,5 +1,6 @@
 import { ArrowUpRight, Instagram, Play } from 'lucide-react';
 import { Language, MEDIA_ASSETS } from '../data/content';
+import { sanitizeHref } from '../lib/safeUrl';
 import { SiteSeriesConfig } from '../lib/siteConfig';
 
 interface SeriesSectionProps {
@@ -118,8 +119,8 @@ export function SeriesSection({ language, seriesOverride }: SeriesSectionProps) 
           imageAlt: seriesOverride.thumbnailAlt,
         }
       : baseCopy;
-  const youtubeHref = seriesOverride?.youtubeUrl || YOUTUBE_URL;
-  const instagramHref = seriesOverride?.instagramUrl || INSTAGRAM_URL;
+  const youtubeHref = sanitizeHref(seriesOverride?.youtubeUrl, YOUTUBE_URL);
+  const instagramHref = sanitizeHref(seriesOverride?.instagramUrl, INSTAGRAM_URL);
   const thumbSrc = seriesOverride?.thumbnail || MEDIA_ASSETS.training;
 
   return (

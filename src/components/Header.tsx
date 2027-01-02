@@ -59,6 +59,17 @@ export function Header({
     };
   }, [mobileOpen, onMobileMenuChange]);
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const mq = window.matchMedia('(min-width: 768px)');
+    const onChange = (e: MediaQueryListEvent) => {
+      if (e.matches) setMobileOpen(false);
+    };
+    if (mq.matches) setMobileOpen(false);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, [mobileOpen]);
+
   const navLinks = [
     { id: 'services', label: content.nav.services, href: '#services', visible: sections?.services !== false },
     { id: 'events', label: 'Events', href: '#events', visible: sections?.events !== false },
